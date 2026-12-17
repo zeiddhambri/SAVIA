@@ -31,13 +31,28 @@ export interface CompetencyDef {
   description: string;
 }
 
+export type ExerciseQuestionType =
+  | 'mcq'
+  | 'true_false'
+  | 'drag_drop'
+  | 'matching'
+  | 'fill_blank'
+  | 'short_answer'
+  | 'math_problem'
+  | 'reading_comp';
+
 export interface ExerciseItem {
   id: string;
   competencyCode: string;
   difficulty: 'diagnostic' | 'progressif' | 'avance' | 'evaluation';
+  questionType?: ExerciseQuestionType;
   prompt: string;
+  readingPassage?: string;
   options: string[];
   correctIndex: number;
+  expectedText?: string;
+  orderedItems?: string[];
+  matchingPairs?: Array<{ left: string; right: string }>;
   hint: string;
   explanation: string;
 }
@@ -97,18 +112,18 @@ export const GRADES: GradeInfo[] = [
 ];
 
 export const SUBJECTS: SubjectInfo[] = [
-  { code: 'maths', name: 'Mathématiques', cycles: ['primaire', 'college', 'lycee'], accentColor: '#00B4A6' },
-  { code: 'francais', name: 'Français & Philosophie', cycles: ['primaire', 'college', 'lycee'], accentColor: '#FF8C42' },
-  { code: 'histoire-geo', name: 'Histoire-Géographie & EMC', cycles: ['primaire', 'college', 'lycee'], accentColor: '#0B2D5B' },
-  { code: 'sciences', name: 'Sciences, SVT & Physique-Chimie', cycles: ['primaire', 'college', 'lycee'], accentColor: '#00B4A6' },
-  { code: 'langues', name: 'Anglais & Langues vivantes', cycles: ['primaire', 'college', 'lycee'], accentColor: '#8EC5F7' },
-  { code: 'questionner', name: 'Questionner le monde', cycles: ['primaire'], accentColor: '#F4C430' },
-  { code: 'techno', name: 'Technologie & SNT', cycles: ['college', 'lycee'], accentColor: '#0B2D5B' },
-  { code: 'ses', name: 'Sciences Économiques & Sociales', cycles: ['lycee'], accentColor: '#FF8C42' },
-  { code: 'spe-maths', name: 'Spécialité Mathématiques', cycles: ['lycee'], accentColor: '#00B4A6', isSpecialty: true },
-  { code: 'spe-pc', name: 'Spécialité Physique-Chimie', cycles: ['lycee'], accentColor: '#0B2D5B', isSpecialty: true },
-  { code: 'spe-svt', name: 'Spécialité SVT', cycles: ['lycee'], accentColor: '#00B4A6', isSpecialty: true },
-  { code: 'spe-hggsp', name: 'Spécialité HGGSP', cycles: ['lycee'], accentColor: '#FF8C42', isSpecialty: true },
+  { code: 'maths', name: 'Mathématiques', cycles: ['primaire', 'college', 'lycee'], accentColor: '#6256D9' },
+  { code: 'francais', name: 'Français & Philosophie', cycles: ['primaire', 'college', 'lycee'], accentColor: '#FF7185' },
+  { code: 'histoire-geo', name: 'Histoire-Géographie & EMC', cycles: ['primaire', 'college', 'lycee'], accentColor: '#FFB84D' },
+  { code: 'sciences', name: 'Sciences, SVT & Physique-Chimie', cycles: ['primaire', 'college', 'lycee'], accentColor: '#46C7A5' },
+  { code: 'langues', name: 'Anglais & Langues vivantes', cycles: ['primaire', 'college', 'lycee'], accentColor: '#6256D9' },
+  { code: 'questionner', name: 'Questionner le monde', cycles: ['primaire'], accentColor: '#FFB84D' },
+  { code: 'techno', name: 'Technologie & SNT', cycles: ['college', 'lycee'], accentColor: '#46C7A5' },
+  { code: 'ses', name: 'Sciences Économiques & Sociales', cycles: ['lycee'], accentColor: '#FF7185' },
+  { code: 'spe-maths', name: 'Spécialité Mathématiques', cycles: ['lycee'], accentColor: '#6256D9', isSpecialty: true },
+  { code: 'spe-pc', name: 'Spécialité Physique-Chimie', cycles: ['lycee'], accentColor: '#46C7A5', isSpecialty: true },
+  { code: 'spe-svt', name: 'Spécialité SVT', cycles: ['lycee'], accentColor: '#46C7A5', isSpecialty: true },
+  { code: 'spe-hggsp', name: 'Spécialité HGGSP', cycles: ['lycee'], accentColor: '#FFB84D', isSpecialty: true },
 ];
 
 export const TUNISIA_HOMOLOGATED_SCHOOLS = [
@@ -244,6 +259,7 @@ export const COMPLETE_CHAPTERS: ChapterData[] = [
         id: 'ex-pyth-diag-1',
         competencyCode: 'MATH-4E-PYTH-01',
         difficulty: 'diagnostic',
+        questionType: 'mcq',
         prompt: 'Dans un triangle RST rectangle en S, quel côté est l’hypoténuse ?',
         options: ['[RS]', '[ST]', '[RT]', 'On ne peut pas savoir'],
         correctIndex: 2,
@@ -251,39 +267,62 @@ export const COMPLETE_CHAPTERS: ChapterData[] = [
         explanation: 'Le côté opposé au sommet S de l’angle droit est [RT].',
       },
       {
+        id: 'ex-pyth-tf-1',
+        competencyCode: 'MATH-4E-PYTH-01',
+        difficulty: 'diagnostic',
+        questionType: 'true_false',
+        prompt: 'Vrai ou Faux : Dans un triangle rectangle, l’hypoténuse peut être plus courte qu’un des côtés de l’angle droit.',
+        options: ['Vrai', 'Faux'],
+        correctIndex: 1,
+        hint: 'Rappelle-toi que le carré de l’hypoténuse est égal à la somme des carrés des deux autres côtés.',
+        explanation: 'Faux : l’hypoténuse est toujours le côté le plus long du triangle rectangle.',
+      },
+      {
         id: 'ex-pyth-prog-1',
         competencyCode: 'MATH-4E-PYTH-02',
         difficulty: 'progressif',
-        prompt: 'Un triangle ABC est rectangle en A avec AB = 3 cm et AC = 4 cm. Que vaut BC ?',
+        questionType: 'math_problem',
+        prompt: 'Problème mathématique : Un triangle ABC est rectangle en A avec AB = 3 cm et AC = 4 cm. Saisis la longueur exacte de BC (en cm) :',
         options: ['5 cm', '7 cm', '12 cm', '25 cm'],
         correctIndex: 0,
+        expectedText: '5',
         hint: 'Calcule d’abord 3² + 4², puis prends la racine carrée du résultat.',
         explanation: 'BC² = 3² + 4² = 9 + 16 = 25, donc BC = √25 = 5 cm.',
       },
       {
-        id: 'ex-pyth-prog-2',
+        id: 'ex-pyth-fill-1',
         competencyCode: 'MATH-4E-PYTH-02',
         difficulty: 'progressif',
-        prompt: 'Un triangle KLM est rectangle en K avec LM = 10 cm (hypoténuse) et KL = 6 cm. Que vaut KM ?',
-        options: ['4 cm', '8 cm', '16 cm', '64 cm'],
+        questionType: 'fill_blank',
+        prompt: 'Complète : Pour un triangle KLM rectangle en K avec LM = 10 cm et KL = 6 cm, on calcule KM² = 100 - 36 = 64, donc KM = ___ cm.',
+        options: ['4', '8', '16', '64'],
         correctIndex: 1,
-        hint: 'On cherche un côté de l’angle droit : il faut soustraire KL² à LM².',
-        explanation: 'KM² = LM² - KL² = 100 - 36 = 64, donc KM = √64 = 8 cm.',
+        expectedText: '8',
+        hint: 'Quelle est la racine carrée de 64 ?',
+        explanation: '√64 = 8 cm.',
       },
       {
-        id: 'ex-pyth-av-1',
+        id: 'ex-pyth-drag-1',
         competencyCode: 'MATH-4E-PYTH-03',
         difficulty: 'avance',
-        prompt: 'Une échelle de 5 m est posée contre un mur vertical, son pied à 3 m du mur. À quelle hauteur atteint-elle le mur ?',
-        options: ['2 m', '3,5 m', '4 m', '5,8 m'],
-        correctIndex: 2,
-        hint: 'Le mur et le sol forment un angle droit. L’échelle joue le rôle de l’hypoténuse.',
-        explanation: 'h² = 5² - 3² = 25 - 9 = 16, donc h = 4 m.',
+        questionType: 'drag_drop',
+        prompt: 'Remets dans l’ordre les étapes d’une démonstration par le théorème de Pythagore :',
+        options: [],
+        correctIndex: 0,
+        orderedItems: [
+          'Préciser que le triangle est rectangle et identifier l’hypoténuse',
+          'Écrire l’égalité BC² = AB² + AC²',
+          'Remplacer par les valeurs connues et calculer',
+          'Prendre la racine carrée pour obtenir la longueur positive',
+        ],
+        hint: 'On commence toujours par vérifier la condition d’application (triangle rectangle).',
+        explanation: 'Une rédaction rigoureuse suit ces 4 étapes dans cet ordre précis.',
       },
       {
         id: 'ex-pyth-eval-1',
         competencyCode: 'MATH-4E-PYTH-03',
         difficulty: 'evaluation',
+        questionType: 'mcq',
         prompt: 'Un triangle a pour côtés 7 cm, 24 cm et 25 cm. Que peut-on affirmer ?',
         options: [
           'Il est rectangle car 25² = 7² + 24²',
@@ -405,41 +444,53 @@ export const COMPLETE_CHAPTERS: ChapterData[] = [
         id: 'ex-arg-diag-1',
         competencyCode: 'FR-4E-ARG-01',
         difficulty: 'diagnostic',
-        prompt: 'Dans un texte intitulé « Pour une ville sans plastique », quel est le thème ?',
+        questionType: 'reading_comp',
+        readingPassage:
+          '« Lire chaque soir, même dix minutes, ouvre un espace de calme loin des écrans. Loin d’être une contrainte, le livre devient un laboratoire d’idées où l’on apprend à nuancer sa pensée. »',
+        prompt: 'Compréhension de texte : Quelle est la thèse défendue dans cet extrait ?',
         options: [
-          'La réduction des déchets plastiques en ville',
-          'Il faut interdire tous les emballages dès demain',
-          'Parce que les océans sont pollués',
-          'Une étude publiée en 2024',
+          'La lecture régulière développe la réflexion et l’esprit critique',
+          'Il faut interdire tous les écrans dans les lycées',
+          'La lecture est une corvée scolaire obligatoire',
+          'On ne peut lire que le week-end',
         ],
         correctIndex: 0,
-        hint: 'Le thème répond à la question « De quoi parle le texte ? » sans prendre parti.',
-        explanation: 'Le thème est « la réduction des déchets plastiques en ville » ; la deuxième proposition est déjà une thèse.',
+        hint: 'Cherche la phrase où l’auteur affirme les bienfaits du livre.',
+        explanation: 'L’auteur soutient que la lecture quotidienne est un laboratoire d’idées qui apprend à nuancer sa pensée.',
       },
       {
-        id: 'ex-arg-prog-1',
+        id: 'ex-arg-match-1',
         competencyCode: 'FR-4E-ARG-02',
         difficulty: 'progressif',
-        prompt: 'Quel connecteur logique exprime une opposition nuancée ?',
-        options: ['Par conséquent', 'Néanmoins', 'En effet', 'De plus'],
-        correctIndex: 1,
-        hint: 'Cherche le mot qui pourrait être remplacé par « toutefois » ou « cependant ».',
-        explanation: '« Néanmoins » marque une opposition ou une restriction après une concession.',
+        questionType: 'matching',
+        prompt: 'Associe chaque connecteur logique à sa fonction dans un paragraphe argumenté :',
+        options: [],
+        correctIndex: 0,
+        matchingPairs: [
+          { left: 'De plus', right: 'Additionner un nouvel argument' },
+          { left: 'Néanmoins', right: 'Introduire une opposition nuancée' },
+          { left: 'Par conséquent', right: 'Exprimer une conclusion logique' },
+        ],
+        hint: 'Observe la nuance entre ajouter, opposer et conclure.',
+        explanation: 'Chaque connecteur structure le raisonnement : addition (De plus), opposition (Néanmoins), conséquence (Par conséquent).',
       },
       {
-        id: 'ex-arg-av-1',
+        id: 'ex-arg-short-1',
         competencyCode: 'FR-4E-ARG-03',
         difficulty: 'avance',
-        prompt: 'Un auteur utilise une anaphore émouvante pour dénoncer une injustice. Quelle stratégie privilégie-t-il ?',
-        options: ['Convaincre uniquement par les chiffres', 'Persuader par l’émotion et le style', 'Rédiger un résumé neutre', 'Décrire un paysage'],
+        questionType: 'short_answer',
+        prompt: 'Réponse courte : Quel verbe désigne l’action de toucher la sensibilité et les émotions du lecteur (à l’opposé de convaincre) ?',
+        options: ['Convaincre', 'Persuader', 'Résumer', 'Décrire'],
         correctIndex: 1,
-        hint: 'Une figure d’insistance vise à toucher la sensibilité du lecteur.',
-        explanation: 'Les figures de style expressives comme l’anaphore relèvent de la persuasion.',
+        expectedText: 'persuader',
+        hint: 'Ce verbe commence par la lettre P.',
+        explanation: 'Persuader consiste à emporter l’adhésion par l’émotion et les procédés stylistiques.',
       },
       {
         id: 'ex-arg-eval-1',
         competencyCode: 'FR-4E-ARG-02',
         difficulty: 'evaluation',
+        questionType: 'mcq',
         prompt: 'Quel enchaînement respecte la structure d’un paragraphe argumenté ?',
         options: [
           'Exemple → Thème → Citation isolée',

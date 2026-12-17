@@ -276,7 +276,7 @@ export async function updateUserRoleAndGrade(
   },
 ) {
   try {
-    const allowedRoles = ['student', 'parent', 'teacher', 'admin'];
+    const allowedRoles = ['student', 'parent', 'teacher', 'content_manager', 'admin'];
     const gradeMeta = GRADES.find((g) => g.code === payload.gradeCode);
 
     const userUpdates: Record<string, unknown> = { updatedAt: new Date() };
@@ -722,5 +722,47 @@ export async function deleteAccountAndData(userId: number) {
   } catch (error) {
     console.error('Failed to delete account:', error);
     throw new Error('Impossible de supprimer le compte.', { cause: error });
+  }
+}
+
+export async function createCustomChapter(
+  actorUserId: number,
+  payload: {
+    gradeCode: string;
+    subjectCode: string;
+    title: string;
+    summaryText: string;
+    publicationStatus: 'draft' | 'review' | 'published';
+  },
+) {
+  try {
+    const slug = `${payload.gradeCode.toLowerCase()}-${payload.subjectCode}-${Date.now().toString().slice(-5)}`;
+    const [inserted] = await db
+      .insert(chapters)
+      .values({
+        slug,
+        gradeCode: payload.gradeCode,
+        subjectCode: payload.subjectCode,
+        title: payload.title.trim().slice(0, 120),
+        durationMinutes: 30,
+        publicationStatus: payload.publicationStatus,
+        isCompleteContent: false,
+        summaryText: payload.summaryText.trim().slice(0, 1000),
+        objectivesJson: ['Comprendre les notions clés du chapitre', 'S’entraîner avec des exercices guidés'],
+      })
+      .returning();
+
+    await db.insert(auditLogs).values({
+      actorUserId,
+      action: 'CHAPTER_CREATED',
+      targetType: 'chapters',
+      targetId: String(inserted.id),
+      details: `Nouveau chapitre « ${inserted.title} » (${inserted.gradeCode}) créé avec statut ${inserted.publicationStatus}`,
+    });
+
+    return inserted;
+  } catch (error) {
+    console.error('Failed to create custom chapter:', error);
+    throw new Error('Impossible de créer ce chapitre.', { cause: error });
   }
 }

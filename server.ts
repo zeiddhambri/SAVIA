@@ -6,6 +6,7 @@ import { GoogleGenAI } from '@google/genai';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
   addParentChild,
+  createCustomChapter,
   createTeacherAssignment,
   createTeacherClass,
   deleteAccountAndData,
@@ -298,6 +299,32 @@ app.get('/api/admin/overview', requireAuth, async (_req: AuthRequest, res) => {
   } catch (error: unknown) {
     console.error('Admin overview error:', error);
     res.status(500).json({ error: 'Erreur lors du chargement du back-office.' });
+  }
+});
+
+app.post('/api/admin/chapters', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const { gradeCode, subjectCode, title, summaryText, publicationStatus } = req.body || {};
+    if (typeof gradeCode !== 'string' || typeof subjectCode !== 'string' || typeof title !== 'string' || title.trim().length < 3) {
+      res.status(400).json({ error: 'Niveau, matière et titre requis.' });
+      return;
+    }
+    const safeStatus = ['published', 'review', 'draft'].includes(publicationStatus)
+      ? publicationStatus
+      : 'review';
+    await createCustomChapter(user.id, {
+      gradeCode,
+      subjectCode,
+      title,
+      summaryText: typeof summaryText === 'string' ? summaryText : '',
+      publicationStatus: safeStatus,
+    });
+    const overview = await getAdminOverview();
+    res.json(overview);
+  } catch (error: unknown) {
+    console.error('Create chapter error:', error);
+    res.status(500).json({ error: 'Impossible de créer le chapitre.' });
   }
 });
 

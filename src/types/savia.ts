@@ -1,8 +1,11 @@
 import type { CycleId } from '../data/curriculumCatalog.ts';
 
+export type UserRole = 'student' | 'parent' | 'teacher' | 'content_manager' | 'admin';
+
 export type AppView =
   | 'landing'
   | 'curriculum'
+  | 'subjects'
   | 'chapter'
   | 'tools'
   | 'ai-generator'
@@ -10,9 +13,11 @@ export type AppView =
   | 'student'
   | 'parent'
   | 'teacher'
+  | 'content_manager'
   | 'admin'
   | 'pricing'
-  | 'privacy';
+  | 'privacy'
+  | 'auth';
 
 export interface AccountBundle {
   user: {
@@ -20,7 +25,7 @@ export interface AccountBundle {
     uid: string;
     email: string;
     displayName: string;
-    role: 'student' | 'parent' | 'teacher' | 'admin';
+    role: UserRole;
     preferredCycle: CycleId;
     parentalConsentVerified: boolean;
     privacyPolicyAccepted: boolean;

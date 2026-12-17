@@ -3,119 +3,393 @@ import type { CycleId } from '../data/curriculumCatalog.ts';
 
 interface SaviaLogoProps {
   variant?: 'color' | 'monochrome' | 'light';
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'hero';
   showWordmark?: boolean;
+  showMiniSavi?: boolean;
 }
 
+/**
+ * SAVIA Brand Wordmark matching the official brand visual:
+ * Bold rounded Fredoka "SAVIA" with a golden star perched above the "I"
+ * and a warm golden-orange smile-arc swoosh underneath.
+ */
 export const SaviaLogo: React.FC<SaviaLogoProps> = ({
   variant = 'color',
   size = 'md',
   showWordmark = true,
+  showMiniSavi = false,
 }) => {
-  const iconDims = size === 'sm' ? 28 : size === 'lg' ? 42 : 34;
-  const textSize = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
-
-  const bgFill =
-    variant === 'monochrome'
-      ? '#0B2D5B'
-      : variant === 'light'
-        ? '#FFFFFF'
-        : '#0B2D5B';
-  const leafFill =
-    variant === 'monochrome'
-      ? '#FFFFFF'
-      : variant === 'light'
-        ? '#00B4A6'
-        : '#00B4A6';
-  const arcStroke =
-    variant === 'monochrome'
-      ? '#E2E8F0'
-      : variant === 'light'
-        ? '#0B2D5B'
-        : '#D6F5E3';
-  const starFill =
-    variant === 'monochrome'
-      ? '#FFFFFF'
-      : variant === 'light'
-        ? '#FF8C42'
-        : '#F4C430';
+  const heightClass =
+    size === 'sm' ? 'h-7' : size === 'lg' ? 'h-12' : size === 'hero' ? 'h-20 sm:h-24' : 'h-9';
   const wordColor =
-    variant === 'light' ? 'text-white' : 'text-[#0B2D5B]';
+    variant === 'light' ? '#FFFFFF' : variant === 'monochrome' ? '#1E1B3A' : '#6256D9';
+  const starColor = variant === 'monochrome' ? '#1E1B3A' : '#FFB84D';
+  const arcColor = variant === 'monochrome' ? '#1E1B3A' : '#FFB84D';
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0">
-      <svg
-        width={iconDims}
-        height={iconDims}
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <rect width="64" height="64" rx="16" fill={bgFill} />
-        {/* Stylized growth leaf */}
-        <path
-          d="M15 47C21 33 29 25 42 20C39 33 30 43 15 47Z"
-          fill={leafFill}
+    <span className="inline-flex items-center gap-2 select-none whitespace-nowrap shrink-0">
+      {showMiniSavi && (
+        <img
+          src="/assets/savi/savi_avatar.png"
+          alt="SAVI"
+          referrerPolicy="no-referrer"
+          className={`${
+            size === 'sm' ? 'w-7 h-7' : 'w-8 h-8'
+          } rounded-full object-cover border border-[#6256D9]/25 bg-white shrink-0`}
         />
-        {/* Stylized human progression arc */}
-        <path
-          d="M21 49C26 39 34 33 46 29"
-          stroke={arcStroke}
-          strokeWidth="3.5"
-          strokeLinecap="round"
-        />
-        {/* Achievement star */}
-        <path
-          d="M46 11L48.3 16.2L53.8 16.8L49.6 20.5L50.8 26L46 23L41.2 26L42.4 20.5L38.2 16.8L43.7 16.2L46 11Z"
-          fill={starFill}
-        />
-      </svg>
-      {showWordmark && (
-        <span className={`font-display font-extrabold tracking-tight ${textSize} ${wordColor}`}>
-          SAVIA
-        </span>
+      )}
+      {showWordmark ? (
+        <svg
+          viewBox="0 0 215 76"
+          className={`${heightClass} w-auto`}
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="SAVIA"
+        >
+          <path
+            d="M145 3L147.8 9.2L154.5 10L149.4 14.5L150.8 21.1L145 17.7L139.2 21.1L140.6 14.5L135.5 10L142.2 9.2L145 3Z"
+            fill={starColor}
+          />
+          <text
+            x="6"
+            y="53"
+            fill={wordColor}
+            fontFamily="Fredoka, Nunito, sans-serif"
+            fontWeight="700"
+            fontSize="48"
+            letterSpacing="-1"
+          >
+            SAVIA
+          </text>
+          <path
+            d="M24 64C68 57 142 57 188 64"
+            stroke={arcColor}
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+        </svg>
+      ) : (
+        <svg
+          viewBox="0 0 64 64"
+          className={`${heightClass} w-auto`}
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <rect width="64" height="64" rx="18" fill="#6256D9" />
+          <path
+            d="M46 11L48.3 16.2L53.8 16.8L49.6 20.5L50.8 26L46 23L41.2 26L42.4 20.5L38.2 16.8L43.7 16.2L46 11Z"
+            fill="#FFB84D"
+          />
+          <text
+            x="19"
+            y="45"
+            fill="#FFFFFF"
+            fontFamily="Fredoka, sans-serif"
+            fontWeight="700"
+            fontSize="32"
+          >
+            S
+          </text>
+        </svg>
       )}
     </span>
   );
 };
 
-export const SaviaMascot: React.FC<{ cycle: CycleId; message?: string }> = ({
-  cycle,
-  message,
+export type SaviMood =
+  | 'primary'
+  | 'middle'
+  | 'high'
+  | 'celebrating'
+  | 'thinking'
+  | 'explaining'
+  | 'encouraging'
+  | 'reading'
+  | 'tablet';
+
+interface SaviIllustrationProps {
+  mood?: SaviMood;
+  size?: number;
+}
+
+/**
+ * SAVI — Exact mascot artwork preserved directly from the official SAVIA visual photo.
+ */
+export const SaviIllustration: React.FC<SaviIllustrationProps> = ({
+  mood = 'encouraging',
+  size = 84,
 }) => {
+  const isCompactAvatar = size <= 64;
+  const src = isCompactAvatar
+    ? '/assets/savi/savi_avatar.png'
+    : mood === 'tablet' || mood === 'explaining' || mood === 'thinking'
+      ? '/assets/savi/savi_tablet.png'
+      : '/assets/savi/savi_thumbsup.png';
+
+  return (
+    <div
+      style={{ width: size, height: size }}
+      className={`${
+        isCompactAvatar ? 'rounded-full border border-[#6256D9]/20' : 'rounded-2xl'
+      } overflow-hidden bg-white shrink-0 flex items-center justify-center`}
+    >
+      <img
+        src={src}
+        alt="Mascotte SAVI"
+        referrerPolicy="no-referrer"
+        className={`w-full h-full ${isCompactAvatar ? 'object-cover' : 'object-contain'}`}
+      />
+    </div>
+  );
+};
+
+/**
+ * Hero Stage preserving the exact SAVI mascot from the photo surrounded by
+ * floating illustrated educational objects (rocket, planet, math symbols, pencils, stars, trophy).
+ */
+export const SaviHeroScene: React.FC = () => {
+  return (
+    <div className="relative w-full min-h-[340px] lg:min-h-[450px] rounded-[32px] bg-gradient-to-br from-[#F9F8FE] via-[#FFFFFF] to-[#FFF6E5] border border-[#6256D9]/15 overflow-hidden flex items-center justify-center p-4 sm:p-6 shadow-sm">
+      {/* Soft radial depth circles */}
+      <div
+        className="absolute -top-10 -right-10 w-56 h-56 rounded-full bg-[#6256D9]/10 pointer-events-none"
+        aria-hidden="true"
+      />
+      <div
+        className="absolute -bottom-12 -left-10 w-52 h-52 rounded-full bg-[#46C7A5]/12 pointer-events-none"
+        aria-hidden="true"
+      />
+
+      {/* Floating Rocket (top-left) */}
+      <div
+        className="hidden sm:flex absolute top-5 left-5 w-12 h-12 rounded-2xl bg-white shadow-sm border border-[#FF7185]/25 items-center justify-center animate-savia-float"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none">
+          <path d="M18 4C23 8 25 15 24 22L18 26L12 22C11 15 13 8 18 4Z" fill="#FF7185" />
+          <circle cx="18" cy="14" r="3.2" fill="#FFFFFF" />
+          <path d="M12 18L7 22L11 24Z" fill="#6256D9" />
+          <path d="M24 18L29 22L25 24Z" fill="#6256D9" />
+          <path d="M15 26L18 32L21 26Z" fill="#FFB84D" />
+        </svg>
+      </div>
+
+      {/* Floating Small Planet (top-right) */}
+      <div
+        className="hidden sm:flex absolute top-6 right-6 w-12 h-12 rounded-2xl bg-white shadow-sm border border-[#46C7A5]/30 items-center justify-center animate-savia-float-alt"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 36 36" className="w-8 h-8" fill="none">
+          <circle cx="18" cy="18" r="8.5" fill="#46C7A5" />
+          <ellipse
+            cx="18"
+            cy="18"
+            rx="15"
+            ry="4.5"
+            transform="rotate(-22 18 18)"
+            stroke="#FFB84D"
+            strokeWidth="2.4"
+          />
+        </svg>
+      </div>
+
+      {/* Floating Math Symbols (mid-left) */}
+      <div
+        className="hidden sm:flex absolute top-1/2 -translate-y-1/2 left-4 px-2.5 py-2 rounded-2xl bg-white/95 shadow-sm border border-[#6256D9]/20 font-display font-bold text-sm text-[#6256D9] animate-savia-float-alt"
+        aria-hidden="true"
+      >
+        π + =
+      </div>
+
+      {/* Floating Pencils & Books (bottom-left) */}
+      <div
+        className="hidden sm:flex absolute bottom-6 left-6 w-12 h-12 rounded-2xl bg-white shadow-sm border border-[#FFB84D]/35 items-center justify-center animate-savia-float"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none">
+          <path d="M8 25L24 9L28 13L12 29L7 30L8 25Z" fill="#FFB84D" />
+          <path d="M22 11L26 15" stroke="#FF7185" strokeWidth="3" />
+          <path d="M7 30L10 29L8 27Z" fill="#1E1B3A" />
+        </svg>
+      </div>
+
+      {/* Floating Trophy (bottom-right) */}
+      <div
+        className="hidden sm:flex absolute bottom-6 right-6 w-12 h-12 rounded-2xl bg-white shadow-sm border border-[#FFB84D]/40 items-center justify-center animate-savia-twinkle"
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none">
+          <path d="M11 8H25V16C25 20 22 23 18 23C14 23 11 20 11 16V8Z" fill="#FFB84D" />
+          <path d="M11 10H7C7 14 9 16 11 16" stroke="#FFB84D" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M25 10H29C29 14 27 16 25 16" stroke="#FFB84D" strokeWidth="2.4" strokeLinecap="round" />
+          <rect x="16" y="23" width="4" height="5" fill="#6256D9" />
+          <rect x="12" y="28" width="12" height="3.5" rx="1.5" fill="#6256D9" />
+        </svg>
+      </div>
+
+      {/* Exact Hero SAVI Mascot from the photo */}
+      <img
+        src="/assets/savi/savi_laptop_hero.png"
+        alt="Mascotte SAVI avec son ordinateur portable, ses livres et son diplôme"
+        referrerPolicy="no-referrer"
+        className="relative z-10 w-full max-w-[440px] max-h-[395px] object-contain rounded-2xl"
+      />
+    </div>
+  );
+};
+
+/**
+ * Illustrated Treasure Chest & Achievement Stars for the "Les défis SAVIA" gamification section.
+ */
+export const SaviaTreasureChest: React.FC = () => (
+  <svg
+    viewBox="0 0 220 170"
+    className="w-48 sm:w-56 h-auto"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-label="Coffre aux trésors des défis SAVIA"
+  >
+    <ellipse cx="110" cy="148" rx="84" ry="14" fill="#6256D9" fillOpacity="0.16" />
+    {/* Floating stars above chest */}
+    <path
+      d="M110 14L114 23L124 24L116 31L118 41L110 36L102 41L104 31L96 24L106 23L110 14Z"
+      fill="#FFB84D"
+      className="animate-savia-twinkle"
+    />
+    <path
+      d="M54 34L57 40L64 41L59 46L60 52L54 49L48 52L49 46L44 41L51 40L54 34Z"
+      fill="#46C7A5"
+      className="animate-savia-float"
+    />
+    <path
+      d="M168 32L171 38L178 39L173 44L174 50L168 47L162 50L163 44L158 39L165 38L168 32Z"
+      fill="#FF7185"
+      className="animate-savia-float-alt"
+    />
+
+    {/* Chest Lid */}
+    <path
+      d="M44 74C44 54 62 46 110 46C158 46 176 54 176 74H44Z"
+      fill="#6256D9"
+      stroke="#1E1B3A"
+      strokeWidth="3"
+    />
+    {/* Golden glow inside */}
+    <rect x="48" y="70" width="124" height="14" rx="4" fill="#FFB84D" />
+    {/* Chest Base */}
+    <rect
+      x="44"
+      y="78"
+      width="132"
+      height="64"
+      rx="14"
+      fill="#7A6EE8"
+      stroke="#1E1B3A"
+      strokeWidth="3"
+    />
+    {/* Gold Bands */}
+    <rect x="66" y="48" width="12" height="94" rx="4" fill="#FFB84D" />
+    <rect x="142" y="48" width="12" height="94" rx="4" fill="#FFB84D" />
+    {/* Center Lock */}
+    <rect
+      x="97"
+      y="68"
+      width="26"
+      height="30"
+      rx="8"
+      fill="#FFB84D"
+      stroke="#1E1B3A"
+      strokeWidth="2.5"
+    />
+    <circle cx="110" cy="81" r="4" fill="#1E1B3A" />
+    <path d="M108 83L107 91H113L112 83H108Z" fill="#1E1B3A" />
+  </svg>
+);
+
+/**
+ * Tunisian Coastal Skyline + Purple Wave Banner Artwork.
+ */
+export const TunisiaAmbitionScene: React.FC = () => (
+  <svg
+    viewBox="0 0 640 240"
+    className="w-full h-full object-cover"
+    preserveAspectRatio="xMidYMid slice"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="skyTunisia" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#D6ECFF" />
+        <stop offset="100%" stopColor="#F5F3EC" />
+      </linearGradient>
+      <linearGradient id="purpleWave" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stopColor="#6256D9" />
+        <stop offset="100%" stopColor="#7C6EF2" />
+      </linearGradient>
+    </defs>
+    <rect width="640" height="240" fill="url(#skyTunisia)" />
+    <ellipse cx="110" cy="48" rx="48" ry="14" fill="#FFFFFF" fillOpacity="0.8" />
+    <ellipse cx="520" cy="40" rx="54" ry="16" fill="#FFFFFF" fillOpacity="0.75" />
+    <rect x="0" y="152" width="640" height="45" fill="#7AC6F5" fillOpacity="0.45" />
+
+    <g transform="translate(320 62)">
+      <rect x="115" y="18" width="24" height="85" rx="3" fill="#FFFFFF" />
+      <path d="M115 18L127 2L139 18H115Z" fill="#7AB8F5" />
+      <rect x="123" y="34" width="8" height="14" rx="4" fill="#6256D9" fillOpacity="0.55" />
+      <rect x="40" y="54" width="80" height="52" rx="4" fill="#FFFFFF" />
+      <path d="M58 54C58 34 102 34 102 54Z" fill="#7AB8F5" />
+      <rect x="145" y="48" width="110" height="58" rx="4" fill="#FFFFFF" />
+      <path d="M170 48C170 28 214 28 214 48Z" fill="#E3F0FF" />
+      <rect x="65" y="72" width="14" height="22" rx="7" fill="#6256D9" fillOpacity="0.55" />
+      <rect x="184" y="68" width="16" height="24" rx="8" fill="#6256D9" fillOpacity="0.55" />
+      <ellipse cx="26" cy="102" rx="44" ry="16" fill="#46C7A5" />
+      <ellipse cx="255" cy="104" rx="50" ry="16" fill="#46C7A5" />
+    </g>
+
+    <path d="M0 175C160 140 420 145 640 178V240H0V175Z" fill="url(#purpleWave)" />
+    <path
+      d="M594 185L597.5 193.5L606.5 194.5L599.8 200.5L601.8 209.5L594 204.8L586.2 209.5L588.2 200.5L581.5 194.5L590.5 193.5L594 185Z"
+      fill="#FFB84D"
+    />
+  </svg>
+);
+
+export const SaviaMascot: React.FC<{
+  cycle: CycleId;
+  message?: string;
+  mood?: SaviMood;
+}> = ({ cycle, message, mood }) => {
   if (cycle === 'lycee') {
     return (
-      <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white border border-[#0B2D5B]/15">
-        <div className="w-9 h-9 rounded-lg bg-[#0B2D5B] text-[#F4C430] flex items-center justify-center shrink-0">
+      <div className="flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-white border border-[#6256D9]/20 shadow-sm">
+        <div className="w-10 h-10 rounded-xl bg-[#6256D9] text-[#FFB84D] flex items-center justify-center shrink-0">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2L14.8 8.2L21.5 9L16.5 13.5L17.9 20L12 16.6L6.1 20L7.5 13.5L2.5 9L9.2 8.2L12 2Z" />
           </svg>
         </div>
-        <p className="text-sm text-[#0B2D5B] font-medium">
-          {message || 'Cap sur tes objectifs : chaque session régulière consolide tes acquis.'}
-        </p>
+        <div>
+          <p className="text-xs font-bold text-[#6256D9]">Coach Méthodologie Lycée</p>
+          <p className="text-sm text-[#1E1B3A] font-semibold">
+            {message || 'Cap sur tes objectifs : chaque session régulière consolide tes acquis.'}
+          </p>
+        </div>
       </div>
     );
   }
 
+  const resolvedMood: SaviMood = mood || (cycle === 'primaire' ? 'primary' : 'middle');
+
   return (
-    <div className="flex items-center gap-3.5 px-4 py-3 rounded-2xl bg-[#D6F5E3]/45 border border-[#00B4A6]/25">
-      <svg width="42" height="42" viewBox="0 0 64 64" fill="none" className="shrink-0" aria-hidden="true">
-        <circle cx="32" cy="36" r="20" fill="#00B4A6" />
-        <path d="M32 16C32 9 39 5 45 7C43 13 38 17 32 16Z" fill="#0B2D5B" />
-        <path d="M32 16C29 10 23 7 18 9C20 14 26 17 32 16Z" fill="#F4C430" />
-        <circle cx="25" cy="35" r="3" fill="#FFFDF7" />
-        <circle cx="39" cy="35" r="3" fill="#FFFDF7" />
-        <circle cx="25" cy="35" r="1.4" fill="#0B2D5B" />
-        <circle cx="39" cy="35" r="1.4" fill="#0B2D5B" />
-        <path d="M26 43C29 46 35 46 38 43" stroke="#FFFDF7" strokeWidth="2.8" strokeLinecap="round" />
-      </svg>
+    <div className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-white border border-[#6256D9]/20 shadow-sm">
+      <SaviIllustration mood={resolvedMood} size={68} />
       <div>
-        <p className="text-xs font-bold text-[#00B4A6]">
-          {cycle === 'primaire' ? 'Savi t’encourage' : 'Cap SAVIA'}
+        <p className="text-xs font-bold text-[#6256D9]">
+          {cycle === 'primaire' ? 'SAVI t’encourage !' : 'SAVI · Compagnon de révision'}
         </p>
-        <p className="text-sm text-[#0B2D5B] font-semibold">
+        <p className="text-sm text-[#1E1B3A] font-semibold">
           {message || 'Tu progresses ! Chaque jour, un pas vers la réussite.'}
         </p>
       </div>

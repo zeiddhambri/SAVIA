@@ -1,22 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   Award,
+  BarChart3,
   BookOpen,
   CheckCircle2,
+  ClipboardCheck,
   Download,
+  FilePlus2,
+  Flame,
+  Home,
   Plus,
   Shield,
   Sparkles,
+  Star,
   Trash2,
+  Trophy,
+  User,
   Users,
 } from 'lucide-react';
-import { COMPLETE_CHAPTERS, GRADES } from '../data/curriculumCatalog.ts';
+import { COMPLETE_CHAPTERS, GRADES, SUBJECTS } from '../data/curriculumCatalog.ts';
 import type { AccountBundle } from '../types/savia.ts';
 import { authFetch } from '../lib/firebase.ts';
-import { SaviaMascot } from './SaviaBrand.tsx';
+import { SaviaLogo, SaviaMascot, SaviIllustration } from './SaviaBrand.tsx';
 
 interface RoleDashboardsProps {
-  mode: 'student' | 'parent' | 'teacher' | 'admin';
+  mode: 'student' | 'parent' | 'teacher' | 'content_manager' | 'admin';
   isAuthenticated: boolean;
   account: AccountBundle | null;
   onAccountUpdated: (bundle: AccountBundle) => void;
@@ -38,6 +47,9 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
 }) => {
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [studentSection, setStudentSection] = useState<
+    'overview' | 'courses' | 'exercises' | 'assessments' | 'progress' | 'achievements' | 'profile'
+  >('overview');
 
   // Parent child form
   const [childName, setChildName] = useState('');
@@ -52,7 +64,13 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   const [assignTitle, setAssignTitle] = useState('');
   const [assignDue, setAssignDue] = useState('2026-12-24');
 
-  // Admin state
+  // Content Manager / Teacher Lesson Creation form
+  const [newChapGrade, setNewChapGrade] = useState('4e');
+  const [newChapSubject, setNewChapSubject] = useState('maths');
+  const [newChapTitle, setNewChapTitle] = useState('');
+  const [newChapSummary, setNewChapSummary] = useState('');
+
+  // Admin & Content Manager overview
   const [adminOverview, setAdminOverview] = useState<{
     chapters: Array<{
       id: number;
@@ -69,11 +87,11 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   } | null>(null);
 
   useEffect(() => {
-    if (mode === 'admin' && isAuthenticated) {
+    if ((mode === 'admin' || mode === 'content_manager') && isAuthenticated) {
       authFetch('/api/admin/overview')
         .then((r) => r.json())
         .then((d) => setAdminOverview(d))
-        .catch(() => setErrorMsg('Impossible de charger les données administrateur.'));
+        .catch(() => setErrorMsg('Impossible de charger les données de gestion.'));
     }
   }, [mode, isAuthenticated]);
 
@@ -84,19 +102,26 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   }, [account?.teacherClasses, assignClassId]);
 
   if (!isAuthenticated || !account) {
+    const roleNames: Record<string, string> = {
+      student: 'Élève',
+      parent: 'Parents',
+      teacher: 'Enseignants',
+      content_manager: 'Gestionnaire de contenus',
+      admin: 'Administrateur',
+    };
     return (
-      <div className="max-w-3xl mx-auto px-6 py-16 text-center space-y-5">
-        <div className="p-8 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4">
-          <h1 className="font-display font-extrabold text-2xl text-[#0B2D5B]">
-            Connectez-vous pour accéder à votre espace {mode === 'student' ? 'Élève' : mode === 'parent' ? 'Parents' : mode === 'teacher' ? 'Enseignants' : 'Administrateur'}
+      <div className="max-w-3xl mx-auto px-6 py-16 text-center">
+        <div className="p-8 rounded-3xl bg-white border border-[#6256D9]/20 shadow-sm space-y-4">
+          <h1 className="font-display font-bold text-2xl text-[#1E1B3A]">
+            Connectez-vous pour accéder à l’espace {roleNames[mode]}
           </h1>
-          <p className="text-sm text-[#0B2D5B]/75 max-w-lg mx-auto">
-            Vos progrès, compétences, classes, profils enfants et évaluations sont sauvegardés en
-            sécurité dans votre base PostgreSQL SAVIA dès votre connexion.
+          <p className="text-sm text-[#1E1B3A]/75 max-w-lg mx-auto">
+            Vos progrès, compétences, classes, fiches et évaluations sont sauvegardés dans votre
+            compte sécurisé SAVIA.
           </p>
           <button
             onClick={onSignIn}
-            className="px-6 py-3 rounded-xl bg-[#00B4A6] hover:bg-[#009b8f] text-white font-semibold text-sm cursor-pointer"
+            className="px-6 py-3 rounded-full bg-[#6256D9] hover:bg-[#5146c4] text-white font-bold text-sm cursor-pointer"
           >
             Se connecter avec Google
           </button>
@@ -108,6 +133,16 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   const sp = account.studentProfile;
   const currentGrade = sp?.gradeCode || '4e';
   const currentCycle = sp?.cycle || 'college';
+
+  const masteryAvg =
+    account.progress.length > 0
+      ? Math.round(
+          account.progress.reduce((sum, p) => sum + p.masteryScore, 0) / account.progress.length,
+        )
+      : Math.min(100, Math.round(((sp?.weeklyDoneMinutes ?? 45) / (sp?.weeklyGoalMinutes ?? 150)) * 100) || 35);
+
+  const recommendedChapter =
+    COMPLETE_CHAPTERS.find((c) => c.gradeCode === currentGrade) || COMPLETE_CHAPTERS[0];
 
   const handleProfileUpdate = async (patch: Record<string, unknown>) => {
     setErrorMsg('');
@@ -130,88 +165,101 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   const handleAddChild = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!childName.trim()) return;
-    try {
-      const res = await authFetch('/api/parents/children', {
-        method: 'POST',
-        body: JSON.stringify({ childName, gradeCode: childGrade, schoolName: childSchool }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        onAccountUpdated(data);
-        setChildName('');
-        setStatusMsg('Profil enfant ajouté.');
-      } else {
-        setErrorMsg(data.error || 'Erreur.');
-      }
-    } catch {
-      setErrorMsg('Erreur réseau.');
-    }
+    const res = await authFetch('/api/parents/children', {
+      method: 'POST',
+      body: JSON.stringify({ childName, gradeCode: childGrade, schoolName: childSchool }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      onAccountUpdated(data);
+      setChildName('');
+      setStatusMsg('Profil enfant ajouté.');
+    } else setErrorMsg(data.error || 'Erreur.');
   };
 
   const handleToggleChildTutor = async (childId: number, nextVal: boolean) => {
-    try {
-      const res = await authFetch(`/api/parents/children/${childId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ tutorAllowed: nextVal }),
-      });
-      const data = await res.json();
-      if (res.ok) onAccountUpdated(data);
-    } catch {
-      setErrorMsg('Impossible de modifier l’autorisation.');
-    }
+    const res = await authFetch(`/api/parents/children/${childId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ tutorAllowed: nextVal }),
+    });
+    const data = await res.json();
+    if (res.ok) onAccountUpdated(data);
   };
 
   const handleDeleteAccount = async () => {
-    try {
-      const res = await authFetch('/api/account/me', { method: 'DELETE' });
-      if (res.ok) {
-        onSignedOutAfterDelete();
-      }
-    } catch {
-      setErrorMsg('Impossible de supprimer les données.');
-    }
+    const res = await authFetch('/api/account/me', { method: 'DELETE' });
+    if (res.ok) onSignedOutAfterDelete();
   };
 
   const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!className.trim()) return;
-    try {
-      const res = await authFetch('/api/teachers/classes', {
-        method: 'POST',
-        body: JSON.stringify({ name: className, gradeCode: classGrade }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        onAccountUpdated(data);
-        setClassName('');
-        setStatusMsg('Classe créée avec code d’invitation.');
-      }
-    } catch {
-      setErrorMsg('Erreur réseau.');
+    const res = await authFetch('/api/teachers/classes', {
+      method: 'POST',
+      body: JSON.stringify({ name: className, gradeCode: classGrade }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      onAccountUpdated(data);
+      setClassName('');
+      setStatusMsg('Classe créée.');
     }
   };
 
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignTitle.trim() || !assignClassId) return;
-    try {
-      const res = await authFetch('/api/teachers/assignments', {
-        method: 'POST',
-        body: JSON.stringify({
-          classId: assignClassId,
-          chapterSlug: assignChapter,
-          title: assignTitle,
-          dueDate: assignDue,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        onAccountUpdated(data);
-        setAssignTitle('');
-        setStatusMsg('Devoir assigné à la classe.');
-      }
-    } catch {
-      setErrorMsg('Erreur réseau.');
+    const res = await authFetch('/api/teachers/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        classId: assignClassId,
+        chapterSlug: assignChapter,
+        title: assignTitle,
+        dueDate: assignDue,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      onAccountUpdated(data);
+      setAssignTitle('');
+      setStatusMsg('Devoir assigné.');
+    }
+  };
+
+  const handleCreateContentChapter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newChapTitle.trim()) return;
+    const res = await authFetch('/api/admin/chapters', {
+      method: 'POST',
+      body: JSON.stringify({
+        gradeCode: newChapGrade,
+        subjectCode: newChapSubject,
+        title: newChapTitle,
+        summaryText: newChapSummary,
+        publicationStatus: 'review',
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setAdminOverview(data);
+      setNewChapTitle('');
+      setNewChapSummary('');
+      setStatusMsg('Chapitre soumis pour validation éditoriale.');
+    } else setErrorMsg(data.error || 'Erreur.');
+  };
+
+  const handleChapterStatusChange = async (
+    chapterId: number,
+    publicationStatus: 'published' | 'review' | 'draft',
+  ) => {
+    const res = await authFetch(`/api/admin/chapters/${chapterId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ publicationStatus }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setAdminOverview(data);
+      setStatusMsg('Statut éditorial mis à jour.');
     }
   };
 
@@ -235,279 +283,462 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleChapterStatusChange = async (
-    chapterId: number,
-    publicationStatus: 'published' | 'review' | 'draft',
-  ) => {
-    try {
-      const res = await authFetch(`/api/admin/chapters/${chapterId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ publicationStatus }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setAdminOverview(data);
-        setStatusMsg('Statut éditorial mis à jour.');
-      }
-    } catch {
-      setErrorMsg('Impossible de mettre à jour le chapitre.');
-    }
-  };
+  const studentNavItems = [
+    { id: 'overview', label: 'Accueil', Icon: Home },
+    { id: 'courses', label: 'Mes cours', Icon: BookOpen },
+    { id: 'exercises', label: 'Mes exercices', Icon: CheckCircle2 },
+    { id: 'assessments', label: 'Mes évaluations', Icon: ClipboardCheck },
+    { id: 'progress', label: 'Mes progrès', Icon: BarChart3 },
+    { id: 'achievements', label: 'Mes badges', Icon: Award },
+    { id: 'profile', label: 'Mon profil', Icon: User },
+  ] as const;
+
+  // Ring geometry for circular progress chart
+  const ringRadius = 42;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - masteryAvg / 100);
+
+  const unlockedBadgesCount =
+    1 +
+    ((sp?.streakDays ?? 1) >= 3 ? 1 : 0) +
+    (account.progress.some((p) => p.status === 'mastered') ? 1 : 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
       {(statusMsg || errorMsg) && (
         <div
-          className={`p-3.5 rounded-xl text-xs font-semibold border ${
+          className={`p-3.5 rounded-xl text-xs font-bold border ${
             errorMsg
-              ? 'bg-[#FF8C42]/15 border-[#FF8C42]/40 text-[#0B2D5B]'
-              : 'bg-[#D6F5E3]/45 border-[#00B4A6]/35 text-[#0B2D5B]'
+              ? 'bg-[#FF7185]/15 border-[#FF7185]/40 text-[#1E1B3A]'
+              : 'bg-[#46C7A5]/20 border-[#46C7A5]/45 text-[#1E1B3A]'
           }`}
         >
           {errorMsg || statusMsg}
         </div>
       )}
 
-      {/* ESPACE ÉLÈVE */}
+      {/* 1. STUDENT DASHBOARD WITH PURPLE SIDEBAR MATCHING THE PHOTO */}
       {mode === 'student' && (
-        <div className="space-y-8">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="rounded-[32px] bg-white border border-[#6256D9]/15 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Purple Gradient Sidebar */}
+          <aside className="lg:col-span-3 bg-gradient-to-b from-[#6256D9] to-[#4A3EC0] text-white p-6 flex flex-col justify-between">
             <div>
-              <p className="text-xs font-semibold text-[#00B4A6] mb-1">
-                {currentCycle === 'primaire'
-                  ? 'SAVIA Kids · Espace élève'
-                  : currentCycle === 'lycee'
-                    ? 'SAVIA Lycée · Espace performance'
-                    : 'SAVIA Collège · Espace élève'}
-              </p>
-              <h1 className="font-display font-extrabold text-3xl text-[#0B2D5B]">
-                Bonjour, {account.user.displayName}
-              </h1>
+              <div className="mb-7">
+                <SaviaLogo variant="light" size="md" />
+              </div>
+              <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-2 lg:pb-0">
+                {studentNavItems.map(({ id, label, Icon }) => {
+                  const active = studentSection === id;
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => setStudentSection(id)}
+                      className={`px-4 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-3 whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#6256D9] shadow-sm'
+                          : 'text-white/85 hover:bg-white/12'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${active ? 'text-[#FFB84D]' : 'text-white/80'}`} />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="hidden lg:block mt-8 pt-6 border-t border-white/15 space-y-3">
+              <label className="block text-xs font-bold text-white/80">Niveau actuel</label>
               <select
                 value={currentGrade}
                 onChange={(e) => handleProfileUpdate({ gradeCode: e.target.value })}
                 aria-label="Ma classe"
-                className="px-3.5 py-2 rounded-xl border border-[#0B2D5B]/20 bg-white text-xs font-bold text-[#0B2D5B]"
+                className="w-full px-3.5 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-bold"
               >
                 {GRADES.map((g) => (
-                  <option key={g.code} value={g.code}>
+                  <option key={g.code} value={g.code} className="text-[#1E1B3A]">
                     Classe : {g.code}
                   </option>
                 ))}
               </select>
               <button
                 onClick={onOpenTutor}
-                className="px-4 py-2 rounded-xl bg-[#0B2D5B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-[#FFB84D] hover:bg-[#f2a835] text-[#1E1B3A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#F4C430]" /> Tuteur IA
+                <Sparkles className="w-3.5 h-3.5" /> Demander à SAVI IA
               </button>
             </div>
-          </div>
+          </aside>
 
-          <SaviaMascot
-            cycle={currentCycle}
-            message={`Tu es au niveau ${sp?.levelNumber ?? 1} avec ${sp?.xpPoints ?? 0} XP. Continue à ton rythme !`}
-          />
+          {/* Main Student Dashboard Canvas */}
+          <div className="lg:col-span-9 p-6 sm:p-8 bg-[#FAF9FE] space-y-6">
+            {/* Greeting Row matching the photo */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                {currentCycle === 'lycee' ? (
+                  <div className="w-12 h-12 rounded-2xl bg-[#6256D9] text-white flex items-center justify-center font-display font-bold text-lg">
+                    {account.user.displayName.slice(0, 1).toUpperCase()}
+                  </div>
+                ) : (
+                  <SaviIllustration mood="encouraging" size={56} />
+                )}
+                <div>
+                  <h1 className="font-display font-bold text-2xl text-[#1E1B3A]">
+                    Bonjour {account.user.displayName} !
+                  </h1>
+                  <p className="text-sm text-[#1E1B3A]/70 font-semibold">
+                    Tu progresses super bien en classe de {currentGrade} !
+                  </p>
+                </div>
+              </div>
 
-          {/* KPI STRIP */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-5 rounded-2xl bg-white border border-[#0B2D5B]/12">
-              <p className="text-xs text-[#0B2D5B]/65">Points d’apprentissage</p>
-              <p className="font-display font-extrabold text-2xl text-[#00B4A6] font-mono-num mt-1">
-                {sp?.xpPoints ?? 0} XP
-              </p>
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FFF5DF] border border-[#FFB84D]/50 self-start sm:self-auto">
+                <Star className="w-4 h-4 text-[#FFB84D] fill-[#FFB84D]" />
+                <span className="font-mono-num text-sm font-bold text-[#1E1B3A]">
+                  {sp?.xpPoints ?? 0} pts
+                </span>
+              </div>
             </div>
-            <div className="p-5 rounded-2xl bg-white border border-[#0B2D5B]/12">
-              <p className="text-xs text-[#0B2D5B]/65">Étoiles obtenues</p>
-              <p className="font-display font-extrabold text-2xl text-[#F4C430] font-mono-num mt-1">
-                {sp?.starsCount ?? 0}
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl bg-white border border-[#0B2D5B]/12">
-              <p className="text-xs text-[#0B2D5B]/65">Objectif semaine</p>
-              <p className="font-display font-extrabold text-2xl text-[#0B2D5B] font-mono-num mt-1">
-                {sp?.weeklyDoneMinutes ?? 0} / {sp?.weeklyGoalMinutes ?? 150} min
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl bg-white border border-[#0B2D5B]/12">
-              <p className="text-xs text-[#0B2D5B]/65">Compétences maîtrisées</p>
-              <p className="font-display font-extrabold text-2xl text-[#0B2D5B] font-mono-num mt-1">
-                {account.progress.filter((p) => p.status === 'mastered').length}
-              </p>
-            </div>
-          </div>
 
-          {/* ADAPTIVE ENGINE + MISSIONS */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4">
-              <h2 className="font-display font-bold text-lg text-[#0B2D5B]">
-                Suivi adaptatif des compétences & répétition espacée
-              </h2>
-              {account.progress.length === 0 ? (
-                <p className="text-sm text-[#0B2D5B]/70">
-                  Complète des exercices dans un chapitre pour activer ton suivi adaptatif
-                  personnalisé.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {account.progress.map((p) => (
-                    <div
-                      key={p.id}
-                      className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#0B2D5B]/10 flex items-center justify-between gap-3"
+            {(studentSection === 'overview' || studentSection === 'progress') && (
+              <>
+                {/* Middle 2-Column Hero Cards matching the photo */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                  {/* Left: Mint Circular Progress Ring + Continue CTA */}
+                  <div className="md:col-span-7 p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm flex items-center gap-5">
+                    <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+                      <svg className="w-28 h-28 -rotate-90" viewBox="0 0 100 100">
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r={ringRadius}
+                          stroke="#E8F6F2"
+                          strokeWidth="10"
+                          fill="none"
+                        />
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r={ringRadius}
+                          stroke="#46C7A5"
+                          strokeWidth="10"
+                          strokeLinecap="round"
+                          fill="none"
+                          strokeDasharray={ringCircumference}
+                          strokeDashoffset={ringOffset}
+                        />
+                      </svg>
+                      <span className="absolute font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
+                        {masteryAvg}%
+                      </span>
+                    </div>
+
+                    <div className="space-y-3 min-w-0">
+                      <div>
+                        <p className="text-xs font-bold text-[#6256D9]">
+                          Mon parcours · {recommendedChapter.gradeCode}
+                        </p>
+                        <h2 className="font-display font-bold text-lg text-[#1E1B3A] leading-snug">
+                          {recommendedChapter.title}
+                        </h2>
+                      </div>
+                      <button
+                        onClick={() => onOpenChapter(recommendedChapter.slug)}
+                        className="px-5 py-2.5 rounded-full bg-[#6256D9] hover:bg-[#5146c4] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        Continuer <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right: Golden Celebration Card matching "Bravo ! +50 pts" */}
+                  <div className="md:col-span-5 p-6 rounded-[24px] bg-gradient-to-br from-[#FFF3D6] to-[#FFE19C] border border-[#FFB84D]/50 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="font-display font-bold text-2xl text-[#1E1B3A]">Bravo !</p>
+                      <p className="font-display font-bold text-lg text-[#B56900] font-mono-num">
+                        +{sp?.xpPoints ?? 50} pts
+                      </p>
+                      <p className="text-xs text-[#1E1B3A]/75 mt-1 font-semibold">
+                        Niveau {sp?.levelNumber ?? 1} · {sp?.weeklyDoneMinutes ?? 0}/{sp?.weeklyGoalMinutes ?? 150} min
+                      </p>
+                    </div>
+                    <div className="w-16 h-16 rounded-2xl bg-white/75 flex items-center justify-center shrink-0 shadow-sm">
+                      <Trophy className="w-9 h-9 text-[#FFB84D]" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom 4 Pastel KPI Cards matching the photo */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-[20px] bg-[#EEF0FF] border border-[#6256D9]/15 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                      <BookOpen className="w-5 h-5 text-[#6256D9]" />
+                    </div>
+                    <div>
+                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
+                        {COMPLETE_CHAPTERS.length}
+                      </p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Leçons prêtes</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-[20px] bg-[#E8F9F3] border border-[#46C7A5]/25 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-5 h-5 text-[#46C7A5]" />
+                    </div>
+                    <div>
+                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
+                        {account.progress.reduce((acc, p) => acc + p.attemptsCount, 0)}
+                      </p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Exercices tentés</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-[20px] bg-[#FFF5DF] border border-[#FFB84D]/35 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                      <Star className="w-5 h-5 text-[#FFB84D]" />
+                    </div>
+                    <div>
+                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
+                        {unlockedBadgesCount}
+                      </p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Badges obtenus</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-[20px] bg-[#FFEBEF] border border-[#FF7185]/30 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
+                      <Flame className="w-5 h-5 text-[#FF7185]" />
+                    </div>
+                    <div>
+                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
+                        {sp?.streakDays ?? 1} j
+                      </p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Série active</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Progress by competency */}
+                <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-4">
+                  <h2 className="font-display font-bold text-lg text-[#1E1B3A]">
+                    Mes progrès par compétence
+                  </h2>
+                  {account.progress.length === 0 ? (
+                    <p className="text-sm text-[#1E1B3A]/70">
+                      Réalise des exercices dans un chapitre pour afficher ton suivi détaillé ici.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {account.progress.map((p) => (
+                        <div
+                          key={p.id}
+                          className="p-4 rounded-xl bg-[#F5F3EC] border border-[#6256D9]/15 flex items-center justify-between gap-3"
+                        >
+                          <div>
+                            <p className="text-xs font-mono-num text-[#1E1B3A]/60">{p.competencyCode}</p>
+                            <p className="text-sm font-bold text-[#1E1B3A]">{p.competencyTitle}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-xs font-bold text-[#6256D9]">
+                              {p.status === 'mastered' ? 'Maîtrisée' : 'En cours d’acquisition'}
+                            </p>
+                            <p className="text-xs font-mono-num text-[#1E1B3A]/70">{p.masteryScore}%</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {(studentSection === 'overview' || studentSection === 'courses' || studentSection === 'exercises') && (
+              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-4">
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">
+                  Leçons recommandées & exercices interactifs
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {COMPLETE_CHAPTERS.map((ch) => (
+                    <button
+                      key={ch.slug}
+                      onClick={() => onOpenChapter(ch.slug)}
+                      className="text-left p-4 rounded-2xl bg-[#F5F3EC] border border-[#6256D9]/15 hover:border-[#6256D9] flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div>
-                        <p className="text-xs font-mono-num text-[#0B2D5B]/60">{p.competencyCode}</p>
-                        <p className="text-sm font-semibold text-[#0B2D5B]">{p.competencyTitle}</p>
+                        <p className="text-xs font-bold text-[#6256D9]">{ch.gradeCode}</p>
+                        <p className="text-sm font-bold text-[#1E1B3A]">{ch.title}</p>
                       </div>
-                      <div className="text-right shrink-0">
-                        <p className="text-xs font-bold text-[#00B4A6]">
-                          {p.status === 'mastered' ? 'Maîtrisée' : 'En cours d’acquisition'}
-                        </p>
-                        <p className="text-xs font-mono-num text-[#0B2D5B]/65">{p.masteryScore}%</p>
-                      </div>
+                      <BookOpen className="w-4 h-4 text-[#6256D9] shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {studentSection === 'assessments' && (
+              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-3">
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Mes évaluations</h2>
+                {account.assessments.length === 0 ? (
+                  <p className="text-sm text-[#1E1B3A]/70">
+                    Aucune évaluation finale enregistrée pour l’instant.
+                  </p>
+                ) : (
+                  account.assessments.map((a) => (
+                    <div key={a.id} className="p-4 rounded-xl bg-[#F5F3EC] flex justify-between text-sm">
+                      <span className="font-bold text-[#1E1B3A]">{a.title}</span>
+                      <span className="font-mono-num font-bold text-[#6256D9]">{a.scorePercent}%</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {studentSection === 'achievements' && (
+              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-4">
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">
+                  Badges & défis personnels (sans classement compétitif)
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {[
+                    { title: 'Premier Pas', desc: 'Première session complétée avec succès', unlocked: true },
+                    { title: 'Régularité', desc: '3 jours d’apprentissage consécutifs', unlocked: (sp?.streakDays ?? 1) >= 3 },
+                    { title: 'Maîtrise Confirmée', desc: 'Au moins 1 compétence validée à 80%+', unlocked: account.progress.some((p) => p.status === 'mastered') },
+                  ].map((b) => (
+                    <div
+                      key={b.title}
+                      className={`p-4 rounded-2xl border ${
+                        b.unlocked ? 'bg-[#46C7A5]/15 border-[#46C7A5]' : 'bg-[#F5F3EC] border-[#1E1B3A]/10 opacity-65'
+                      }`}
+                    >
+                      <Award className="w-6 h-6 text-[#FFB84D] mb-2" />
+                      <p className="font-bold text-sm text-[#1E1B3A]">{b.title}</p>
+                      <p className="text-xs text-[#1E1B3A]/75">{b.desc}</p>
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="lg:col-span-5 p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4">
-              <h2 className="font-display font-bold text-lg text-[#0B2D5B]">
-                Missions & chapitres recommandés
-              </h2>
-              <div className="space-y-3">
-                {COMPLETE_CHAPTERS.map((ch) => (
-                  <button
-                    key={ch.slug}
-                    onClick={() => onOpenChapter(ch.slug)}
-                    className="w-full text-left p-3.5 rounded-xl bg-[#FFFDF7] border border-[#0B2D5B]/10 hover:border-[#00B4A6] flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-[#00B4A6]">{ch.gradeCode}</p>
-                      <p className="text-sm font-bold text-[#0B2D5B]">{ch.title}</p>
-                    </div>
-                    <BookOpen className="w-4 h-4 text-[#00B4A6] shrink-0" />
-                  </button>
-                ))}
+            {studentSection === 'profile' && (
+              <div className="space-y-4 max-w-xl">
+                <SaviaMascot
+                  cycle={currentCycle}
+                  mood="celebrating"
+                  message={`Niveau ${sp?.levelNumber ?? 1} · Série de ${sp?.streakDays ?? 1} jour(s) ! Chaque effort compte.`}
+                />
+                <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-4">
+                  <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Mon profil élève</h2>
+                  <p className="text-sm text-[#1E1B3A]/80">
+                    Nom : <strong>{account.user.displayName}</strong> · Classe : <strong>{currentGrade}</strong>
+                  </p>
+                  <div>
+                    <label className="block text-xs font-bold text-[#1E1B3A] mb-1">
+                      Objectif hebdomadaire (minutes)
+                    </label>
+                    <select
+                      value={sp?.weeklyGoalMinutes ?? 150}
+                      onChange={(e) => handleProfileUpdate({ weeklyGoalMinutes: Number(e.target.value) })}
+                      className="px-3 py-2 rounded-xl border border-[#6256D9]/25 bg-[#F5F3EC] text-sm font-semibold"
+                    >
+                      <option value={90}>90 min / semaine</option>
+                      <option value={150}>150 min / semaine</option>
+                      <option value={240}>240 min / semaine</option>
+                    </select>
+                  </div>
+                </div>
               </div>
-              <div className="p-4 rounded-xl bg-[#D6F5E3]/35 border border-[#00B4A6]/25 flex items-center gap-3">
-                <Award className="w-5 h-5 text-[#FF8C42] shrink-0" />
-                <p className="text-xs text-[#0B2D5B]">
-                  Défi du jour : réalise 1 quiz complet pour progresser sans pression.
-                </p>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* ESPACE PARENTS */}
+      {/* 2. PARENT DASHBOARD */}
       {mode === 'parent' && (
         <div className="space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold text-[#00B4A6] mb-1">SAVIA Parents</p>
-              <h1 className="font-display font-extrabold text-3xl text-[#0B2D5B]">
-                Accompagnement familial & contrôle parental
+              <p className="text-xs font-bold text-[#6256D9] mb-1">SAVIA Parents</p>
+              <h1 className="font-display font-bold text-3xl text-[#1E1B3A]">
+                Suivi familial & contrôle parental
               </h1>
             </div>
             <button
               onClick={handleDeleteAccount}
-              className="px-4 py-2 rounded-xl border border-[#FF8C42]/50 text-xs font-semibold text-[#0B2D5B] hover:bg-[#FF8C42]/10 inline-flex items-center gap-1.5 self-start cursor-pointer"
+              className="px-4 py-2 rounded-full border border-[#FF7185]/60 text-xs font-bold text-[#1E1B3A] hover:bg-[#FF7185]/15 inline-flex items-center gap-1.5 self-start cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5 text-[#FF8C42]" /> Supprimer mes données (RGPD)
+              <Trash2 className="w-3.5 h-3.5 text-[#FF7185]" /> Supprimer mes données (RGPD)
             </button>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <form
               onSubmit={handleAddChild}
-              className="lg:col-span-4 p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4 self-start"
+              className="lg:col-span-4 p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4 self-start"
             >
-              <h2 className="font-display font-bold text-lg text-[#0B2D5B]">Ajouter un enfant</h2>
-              <div>
-                <label className="block text-xs font-semibold text-[#0B2D5B] mb-1">Prénom</label>
-                <input
-                  value={childName}
-                  onChange={(e) => setChildName(e.target.value)}
-                  placeholder="Ex. Yasmine"
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0B2D5B] mb-1">Classe</label>
-                <select
-                  value={childGrade}
-                  onChange={(e) => setChildGrade(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
-                >
-                  {GRADES.map((g) => (
-                    <option key={g.code} value={g.code}>{g.code}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0B2D5B] mb-1">Établissement</label>
-                <input
-                  value={childSchool}
-                  onChange={(e) => setChildSchool(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
-                />
-              </div>
+              <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Lier un enfant</h2>
+              <input
+                value={childName}
+                onChange={(e) => setChildName(e.target.value)}
+                placeholder="Prénom de l’enfant"
+                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
+              />
+              <select
+                value={childGrade}
+                onChange={(e) => setChildGrade(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
+              >
+                {GRADES.map((g) => (
+                  <option key={g.code} value={g.code}>{g.code}</option>
+                ))}
+              </select>
+              <input
+                value={childSchool}
+                onChange={(e) => setChildSchool(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
+              />
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#00B4A6] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-[#6256D9] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Enregistrer cet enfant
               </button>
             </form>
 
             <div className="lg:col-span-8 space-y-4">
-              {account.children.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-white border border-[#0B2D5B]/12 text-sm text-[#0B2D5B]/75">
-                  Aucun profil enfant ajouté pour l’instant. Ajoute un ou plusieurs enfants pour
-                  suivre leur temps d’apprentissage et gérer l’accès au tuteur IA.
-                </div>
-              ) : (
-                account.children.map((ch) => (
-                  <div
-                    key={ch.id}
-                    className="p-5 rounded-2xl bg-white border border-[#0B2D5B]/12 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-[#00B4A6]">
-                        {ch.gradeCode} · {ch.schoolName}
-                      </p>
-                      <h3 className="font-display font-bold text-lg text-[#0B2D5B]">{ch.childName}</h3>
-                      <p className="text-xs text-[#0B2D5B]/70 font-mono-num mt-1">
-                        Temps hebdo : {ch.weeklyMinutes} min · Moyenne : {ch.averageScore}%
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleToggleChildTutor(ch.id, !ch.tutorAllowed)}
-                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                        ch.tutorAllowed
-                          ? 'bg-[#D6F5E3]/50 border-[#00B4A6] text-[#0B2D5B]'
-                          : 'bg-white border-[#0B2D5B]/20 text-[#0B2D5B]/70'
-                      }`}
-                    >
-                      Tuteur IA : {ch.tutorAllowed ? 'Autorisé' : 'Désactivé'}
-                    </button>
-                  </div>
-                ))
-              )}
-
-              <div className="p-5 rounded-2xl bg-[#FFFDF7] border border-[#0B2D5B]/12 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <Shield className="w-5 h-5 text-[#00B4A6]" />
+              {account.children.map((ch) => (
+                <div
+                  key={ch.id}
+                  className="p-5 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
                   <div>
-                    <p className="text-sm font-bold text-[#0B2D5B]">Consentement parental vérifié</p>
-                    <p className="text-xs text-[#0B2D5B]/70">
-                      Conformité RGPD & protection des mineurs en Tunisie.
+                    <p className="text-xs font-bold text-[#6256D9]">
+                      {ch.gradeCode} · {ch.schoolName}
                     </p>
+                    <h3 className="font-display font-bold text-lg text-[#1E1B3A]">{ch.childName}</h3>
+                    <p className="text-xs text-[#1E1B3A]/70 font-mono-num mt-1">
+                      Temps hebdo : {ch.weeklyMinutes} min · Moyenne : {ch.averageScore}%
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleToggleChildTutor(ch.id, !ch.tutorAllowed)}
+                    className={`px-4 py-2 rounded-full text-xs font-bold border cursor-pointer ${
+                      ch.tutorAllowed
+                        ? 'bg-[#46C7A5]/20 border-[#46C7A5] text-[#1E1B3A]'
+                        : 'bg-white border-[#1E1B3A]/20 text-[#1E1B3A]/70'
+                    }`}
+                  >
+                    Assistant IA : {ch.tutorAllowed ? 'Autorisé' : 'Désactivé'}
+                  </button>
+                </div>
+              ))}
+
+              <div className="p-5 rounded-[24px] bg-white border border-[#6256D9]/15 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <Shield className="w-5 h-5 text-[#46C7A5]" />
+                  <div>
+                    <p className="text-sm font-bold text-[#1E1B3A]">Consentement parental vérifié</p>
+                    <p className="text-xs text-[#1E1B3A]/70">Protection des mineurs (Tunisie & RGPD).</p>
                   </div>
                 </div>
                 <button
@@ -516,9 +747,9 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                       parentalConsentVerified: !account.user.parentalConsentVerified,
                     })
                   }
-                  className="px-4 py-2 rounded-xl bg-[#0B2D5B] text-white text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[#6256D9] text-white text-xs font-bold cursor-pointer"
                 >
-                  {account.user.parentalConsentVerified ? 'Confirmé' : 'Valider le consentement'}
+                  {account.user.parentalConsentVerified ? 'Confirmé' : 'Valider'}
                 </button>
               </div>
             </div>
@@ -526,21 +757,21 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
         </div>
       )}
 
-      {/* ESPACE ENSEIGNANTS */}
+      {/* 3. TEACHER DASHBOARD */}
       {mode === 'teacher' && (
         <div className="space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold text-[#00B4A6] mb-1">SAVIA Enseignants</p>
-              <h1 className="font-display font-extrabold text-3xl text-[#0B2D5B]">
-                Gestion de classes, devoirs & remédiation
+              <p className="text-xs font-bold text-[#6256D9] mb-1">SAVIA Enseignants</p>
+              <h1 className="font-display font-bold text-3xl text-[#1E1B3A]">
+                Classes, devoirs & création de leçons
               </h1>
             </div>
             <button
               onClick={handleExportTeacherReport}
-              className="px-4 py-2 rounded-xl border border-[#0B2D5B]/20 text-xs font-semibold text-[#0B2D5B] inline-flex items-center gap-1.5 self-start cursor-pointer"
+              className="px-4 py-2 rounded-full border border-[#1E1B3A]/20 text-xs font-bold text-[#1E1B3A] inline-flex items-center gap-1.5 self-start cursor-pointer"
             >
-              <Download className="w-4 h-4" /> Télécharger le rapport CSV
+              <Download className="w-4 h-4" /> Rapport CSV
             </button>
           </div>
 
@@ -548,19 +779,19 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
             <div className="lg:col-span-5 space-y-6">
               <form
                 onSubmit={handleCreateClass}
-                className="p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4"
+                className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4"
               >
-                <h2 className="font-display font-bold text-lg text-[#0B2D5B]">Créer une classe</h2>
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Créer une classe</h2>
                 <input
                   value={className}
                   onChange={(e) => setClassName(e.target.value)}
                   placeholder="Ex. 4e B — Mathématiques"
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
                 />
                 <select
                   value={classGrade}
                   onChange={(e) => setClassGrade(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
                 >
                   {GRADES.map((g) => (
                     <option key={g.code} value={g.code}>{g.code}</option>
@@ -568,7 +799,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 </select>
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-[#00B4A6] text-white text-xs font-semibold cursor-pointer"
+                  className="w-full py-2.5 rounded-full bg-[#6256D9] text-white text-xs font-bold cursor-pointer"
                 >
                   Créer la classe
                 </button>
@@ -576,13 +807,13 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
 
               <form
                 onSubmit={handleCreateAssignment}
-                className="p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4"
+                className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4"
               >
-                <h2 className="font-display font-bold text-lg text-[#0B2D5B]">Assigner un devoir</h2>
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Assigner un devoir</h2>
                 <select
                   value={assignClassId}
                   onChange={(e) => setAssignClassId(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
                 >
                   {account.teacherClasses.length === 0 ? (
                     <option value={0}>Créez d’abord une classe</option>
@@ -597,7 +828,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 <select
                   value={assignChapter}
                   onChange={(e) => setAssignChapter(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
                 >
                   {COMPLETE_CHAPTERS.map((ch) => (
                     <option key={ch.slug} value={ch.slug}>
@@ -608,19 +839,19 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 <input
                   value={assignTitle}
                   onChange={(e) => setAssignTitle(e.target.value)}
-                  placeholder="Titre du devoir ou quiz"
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
+                  placeholder="Titre du devoir"
+                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
                 />
                 <input
                   type="date"
                   value={assignDue}
                   onChange={(e) => setAssignDue(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#0B2D5B]/20 bg-[#FFFDF7] text-sm"
+                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
                 />
                 <button
                   type="submit"
                   disabled={account.teacherClasses.length === 0}
-                  className="w-full py-2.5 rounded-xl bg-[#0B2D5B] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                  className="w-full py-2.5 rounded-full bg-[#46C7A5] text-[#1E1B3A] text-xs font-bold disabled:opacity-40 cursor-pointer"
                 >
                   Assigner aux élèves
                 </button>
@@ -628,128 +859,168 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
             </div>
 
             <div className="lg:col-span-7 space-y-6">
-              <div className="p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-3">
-                <h2 className="font-display font-bold text-lg text-[#0B2D5B] inline-flex items-center gap-2">
-                  <Users className="w-5 h-5 text-[#00B4A6]" /> Mes classes
+              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-3">
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A] inline-flex items-center gap-2">
+                  <Users className="w-5 h-5 text-[#6256D9]" /> Mes classes
                 </h2>
-                {account.teacherClasses.length === 0 ? (
-                  <p className="text-sm text-[#0B2D5B]/70">Aucune classe créée pour le moment.</p>
-                ) : (
-                  account.teacherClasses.map((cl) => (
-                    <div
-                      key={cl.id}
-                      className="p-4 rounded-xl bg-[#FFFDF7] border border-[#0B2D5B]/10 flex items-center justify-between"
-                    >
-                      <div>
-                        <p className="font-bold text-sm text-[#0B2D5B]">{cl.name}</p>
-                        <p className="text-xs text-[#0B2D5B]/65">
-                          Niveau {cl.gradeCode} · {cl.schoolYear}
-                        </p>
-                      </div>
-                      <span className="font-mono-num text-xs font-bold text-[#00B4A6]">
-                        Code : {cl.inviteCode}
-                      </span>
+                {account.teacherClasses.map((cl) => (
+                  <div
+                    key={cl.id}
+                    className="p-4 rounded-xl bg-[#F5F3EC] border border-[#6256D9]/15 flex items-center justify-between"
+                  >
+                    <div>
+                      <p className="font-bold text-sm text-[#1E1B3A]">{cl.name}</p>
+                      <p className="text-xs text-[#1E1B3A]/65">Niveau {cl.gradeCode}</p>
                     </div>
-                  ))
-                )}
+                    <span className="font-mono-num text-xs font-bold text-[#6256D9]">
+                      Code : {cl.inviteCode}
+                    </span>
+                  </div>
+                ))}
               </div>
 
-              <div className="p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-3">
-                <h2 className="font-display font-bold text-lg text-[#0B2D5B]">Devoirs assignés</h2>
-                {account.assignments.length === 0 ? (
-                  <p className="text-sm text-[#0B2D5B]/70">Aucun devoir assigné.</p>
-                ) : (
-                  account.assignments.map((a) => (
-                    <div key={a.id} className="p-3.5 rounded-xl bg-[#FFFDF7] border border-[#0B2D5B]/10 flex justify-between text-xs">
-                      <span className="font-bold text-[#0B2D5B]">{a.title}</span>
-                      <span className="font-mono-num text-[#0B2D5B]/70">Pour le {a.dueDate}</span>
-                    </div>
-                  ))
-                )}
+              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-3">
+                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Devoirs assignés</h2>
+                {account.assignments.map((a) => (
+                  <div key={a.id} className="p-3.5 rounded-xl bg-[#F5F3EC] flex justify-between text-xs">
+                    <span className="font-bold text-[#1E1B3A]">{a.title}</span>
+                    <span className="font-mono-num text-[#1E1B3A]/70">{a.dueDate}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ESPACE ADMINISTRATEUR */}
-      {mode === 'admin' && (
+      {/* 4. CONTENT MANAGER & 5. ADMINISTRATOR */}
+      {(mode === 'content_manager' || mode === 'admin') && (
         <div className="space-y-8">
           <div>
-            <p className="text-xs font-semibold text-[#00B4A6] mb-1">Back-office éditorial & conformité</p>
-            <h1 className="font-display font-extrabold text-3xl text-[#0B2D5B]">
-              Administration SAVIA
+            <p className="text-xs font-bold text-[#6256D9] mb-1">
+              {mode === 'content_manager'
+                ? 'Espace Gestionnaire de Contenus · Création & Approbation'
+                : 'Administration SAVIA · Gouvernance & Audit'}
+            </p>
+            <h1 className="font-display font-bold text-3xl text-[#1E1B3A]">
+              {mode === 'content_manager'
+                ? 'Éditeur & validation des ressources pédagogiques'
+                : 'Back-office Administrateur'}
             </h1>
           </div>
 
-          {!adminOverview ? (
-            <p className="text-sm text-[#0B2D5B]/70">Chargement du back-office...</p>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-7 p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-4">
-                <h2 className="font-display font-bold text-lg text-[#0B2D5B]">
-                  Validation pédagogique des chapitres
-                </h2>
-                <div className="space-y-3">
-                  {adminOverview.chapters.map((ch) => (
-                    <div
-                      key={ch.id}
-                      className="p-4 rounded-xl bg-[#FFFDF7] border border-[#0B2D5B]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-xs font-semibold text-[#00B4A6]">
-                          {ch.gradeCode} · {ch.isCompleteContent ? 'Complet 17 étapes' : 'Module'}
-                        </p>
-                        <p className="font-bold text-sm text-[#0B2D5B]">{ch.title}</p>
-                      </div>
-                      <select
-                        value={ch.publicationStatus}
-                        onChange={(e) =>
-                          handleChapterStatusChange(
-                            ch.id,
-                            e.target.value as 'published' | 'review' | 'draft',
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-lg border border-[#0B2D5B]/20 bg-white text-xs font-semibold"
-                      >
-                        <option value="published">Publié</option>
-                        <option value="review">En validation</option>
-                        <option value="draft">Brouillon</option>
-                      </select>
-                    </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <form
+              onSubmit={handleCreateContentChapter}
+              className="lg:col-span-5 p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4 self-start"
+            >
+              <h2 className="font-display font-bold text-lg text-[#1E1B3A] inline-flex items-center gap-2">
+                <FilePlus2 className="w-5 h-5 text-[#6256D9]" /> Créer une nouvelle ressource / leçon
+              </h2>
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={newChapGrade}
+                  onChange={(e) => setNewChapGrade(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-xs font-bold"
+                >
+                  {GRADES.map((g) => (
+                    <option key={g.code} value={g.code}>{g.code}</option>
                   ))}
-                </div>
+                </select>
+                <select
+                  value={newChapSubject}
+                  onChange={(e) => setNewChapSubject(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-xs font-bold"
+                >
+                  {SUBJECTS.map((s) => (
+                    <option key={s.code} value={s.code}>{s.name}</option>
+                  ))}
+                </select>
               </div>
+              <input
+                value={newChapTitle}
+                onChange={(e) => setNewChapTitle(e.target.value)}
+                placeholder="Titre du chapitre ou de la leçon"
+                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
+              />
+              <textarea
+                rows={3}
+                value={newChapSummary}
+                onChange={(e) => setNewChapSummary(e.target.value)}
+                placeholder="Objectifs pédagogiques et résumé du cours..."
+                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-full bg-[#6256D9] text-white text-xs font-bold cursor-pointer"
+              >
+                Soumettre pour approbation
+              </button>
+            </form>
 
-              <div className="lg:col-span-5 space-y-6">
-                <div className="p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-3">
-                  <h2 className="font-display font-bold text-lg text-[#0B2D5B]">
-                    Référentiels & Établissements ({adminOverview.schools.length})
-                  </h2>
-                  {adminOverview.curricula.map((cur) => (
-                    <div key={cur.id} className="p-3 rounded-xl bg-[#D6F5E3]/30 text-xs text-[#0B2D5B]">
-                      <CheckCircle2 className="w-4 h-4 text-[#00B4A6] inline mr-1.5" />
-                      <strong>{cur.code}</strong> — {cur.name}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="p-6 rounded-2xl bg-white border border-[#0B2D5B]/12 space-y-3">
-                  <h2 className="font-display font-bold text-lg text-[#0B2D5B]">
-                    Journal des opérations récentes
-                  </h2>
-                  <div className="space-y-2 max-h-64 overflow-y-auto">
-                    {adminOverview.auditLogs.map((log) => (
-                      <div key={log.id} className="p-2.5 rounded-lg bg-[#FFFDF7] border border-[#0B2D5B]/8 text-xs">
-                        <span className="font-mono-num font-bold text-[#00B4A6]">{log.action}</span>{' '}
-                        <span className="text-[#0B2D5B]">{log.details}</span>
+            <div className="lg:col-span-7 space-y-6">
+              {!adminOverview ? (
+                <p className="text-sm text-[#1E1B3A]/70">Chargement des ressources...</p>
+              ) : (
+                <>
+                  <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-3">
+                    <h2 className="font-display font-bold text-lg text-[#1E1B3A]">
+                      Workflow de publication des chapitres
+                    </h2>
+                    {adminOverview.chapters.map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="p-4 rounded-xl bg-[#F5F3EC] border border-[#6256D9]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="text-xs font-bold text-[#6256D9]">
+                            {ch.gradeCode} · {ch.isCompleteContent ? 'Complet 17 étapes' : 'Module'}
+                          </p>
+                          <p className="font-bold text-sm text-[#1E1B3A]">{ch.title}</p>
+                        </div>
+                        <select
+                          value={ch.publicationStatus}
+                          onChange={(e) =>
+                            handleChapterStatusChange(
+                              ch.id,
+                              e.target.value as 'published' | 'review' | 'draft',
+                            )
+                          }
+                          className="px-3 py-1.5 rounded-lg border border-[#6256D9]/25 bg-white text-xs font-bold"
+                        >
+                          <option value="published">Publié</option>
+                          <option value="review">En révision</option>
+                          <option value="draft">Brouillon</option>
+                        </select>
                       </div>
                     ))}
                   </div>
-                </div>
-              </div>
+
+                  {mode === 'admin' && (
+                    <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-3">
+                      <h2 className="font-display font-bold text-lg text-[#1E1B3A]">
+                        Journal d’audit & utilisateurs ({adminOverview.users.length})
+                      </h2>
+                      {adminOverview.curricula.map((cur) => (
+                        <div key={cur.id} className="p-3 rounded-xl bg-[#46C7A5]/15 text-xs text-[#1E1B3A]">
+                          <CheckCircle2 className="w-4 h-4 text-[#46C7A5] inline mr-1.5" />
+                          <strong>{cur.code}</strong> — {cur.name}
+                        </div>
+                      ))}
+                      <div className="space-y-2 max-h-52 overflow-y-auto pt-2">
+                        {adminOverview.auditLogs.map((log) => (
+                          <div key={log.id} className="p-2.5 rounded-lg bg-[#F5F3EC] text-xs">
+                            <span className="font-mono-num font-bold text-[#6256D9]">{log.action}</span>{' '}
+                            <span className="text-[#1E1B3A]">{log.details}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>

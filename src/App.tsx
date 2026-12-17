@@ -1,21 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Menu, Sparkles, X } from 'lucide-react';
+import { Globe, Menu, Sparkles, X } from 'lucide-react';
 import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase.ts';
 import { GRADES, type CycleId } from './data/curriculumCatalog.ts';
-import type { AccountBundle, AppView, TutorContext } from './types/savia.ts';
+import { TRANSLATIONS, type Locale } from './i18n/translations.ts';
+import type { AccountBundle, AppView, TutorContext, UserRole } from './types/savia.ts';
 import { SaviaLogo } from './components/SaviaBrand.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { CurriculumBrowser } from './components/CurriculumBrowser.tsx';
+import { SubjectsPage } from './components/SubjectsPage.tsx';
 import { ChapterWorkspace } from './components/ChapterWorkspace.tsx';
 import { InteractiveTools } from './components/InteractiveTools.tsx';
 import { AiResourceGenerator } from './components/AiResourceGenerator.tsx';
 import { ExamPrepView } from './components/ExamPrepView.tsx';
 import { RoleDashboards } from './components/RoleDashboards.tsx';
 import { PricingAndPrivacyView } from './components/PricingAndPrivacyView.tsx';
+import { AuthView } from './components/AuthView.tsx';
 import { AiTutorDrawer } from './components/AiTutorDrawer.tsx';
 
 export default function App() {
+  const [locale, setLocale] = useState<Locale>('fr');
+  const t = TRANSLATIONS[locale];
+
   const [view, setView] = useState<AppView>('landing');
   const [selectedGrade, setSelectedGrade] = useState<string>('4e');
   const [activeChapterSlug, setActiveChapterSlug] = useState<string>('4e-maths-pythagore');
@@ -37,6 +43,11 @@ export default function App() {
     chapterTitle: 'Théorème de Pythagore et triangle rectangle',
     chapterSummary: 'Calcul de l’hypoténuse et réciproque dans un triangle rectangle.',
   });
+
+  useEffect(() => {
+    document.documentElement.dir = t.dir;
+    document.documentElement.lang = locale;
+  }, [locale, t.dir]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -70,6 +81,29 @@ export default function App() {
     }
   };
 
+  const handleAuthWithRole = async (selectedRole: UserRole, selectedGradeCode: string) => {
+    setAuthError('');
+    try {
+      if (!auth.currentUser) {
+        await signInWithGoogle();
+      }
+      if (auth.currentUser) {
+        const res = await authFetch('/api/account/profile', {
+          method: 'PATCH',
+          body: JSON.stringify({ role: selectedRole, gradeCode: selectedGradeCode }),
+        });
+        if (res.ok) {
+          const bundle = (await res.json()) as AccountBundle;
+          setAccount(bundle);
+          setSelectedGrade(selectedGradeCode);
+        }
+        navigateTo(selectedRole);
+      }
+    } catch {
+      setAuthError('Connexion annulée ou bloquée par le navigateur.');
+    }
+  };
+
   const handleSignOut = async () => {
     await logOut();
     setAccount(null);
@@ -92,88 +126,100 @@ export default function App() {
     view === 'student' ||
     view === 'parent' ||
     view === 'teacher' ||
+    view === 'content_manager' ||
     view === 'admin' ||
     view === 'pricing';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFDF7] text-[#0B2D5B]">
+    <div dir={t.dir} className="min-h-screen flex flex-col bg-[#F5F3EC] text-[#1E1B3A]">
       {/* TOP BAR CONTRACT: 3 ZONES SEPARATED BY gap-8 */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF7]/95 backdrop-blur-sm border-b border-[#0B2D5B]/10">
+      <header className="sticky top-0 z-40 bg-[#F5F3EC]/95 backdrop-blur-sm border-b border-[#6256D9]/15">
         <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between gap-8">
           {/* Zone 1: Brand mark */}
           <button
             onClick={() => navigateTo('landing')}
             className="whitespace-nowrap shrink-0 cursor-pointer"
-            aria-label="Accueil SAVIA"
+            aria-label={t.navHome}
           >
-            <SaviaLogo size="md" />
+            <SaviaLogo size="md" showMiniSavi />
           </button>
 
-          {/* Zone 2: 5 concise single-line nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-[#0B2D5B]/80">
+          {/* Zone 2: Concise single-line nav links */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-[#1E1B3A]/80">
             <button
               onClick={() => navigateTo('curriculum')}
-              className={`hover:text-[#00B4A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'curriculum' || view === 'chapter' ? 'text-[#00B4A6]' : ''
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'curriculum' || view === 'chapter' ? 'text-[#6256D9]' : ''
               }`}
             >
-              Parcours
+              {t.navPaths}
+            </button>
+            <button
+              onClick={() => navigateTo('subjects')}
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'subjects' ? 'text-[#6256D9]' : ''
+              }`}
+            >
+              {t.navSubjects}
             </button>
             <button
               onClick={() => navigateTo('tools')}
-              className={`hover:text-[#00B4A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'tools' ? 'text-[#00B4A6]' : ''
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'tools' ? 'text-[#6256D9]' : ''
               }`}
             >
               Outils
             </button>
             <button
-              onClick={() => navigateTo('ai-generator')}
-              className={`hover:text-[#00B4A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'ai-generator' ? 'text-[#00B4A6]' : ''
-              }`}
-            >
-              Générateur IA
-            </button>
-            <button
               onClick={() => navigateTo('exams')}
-              className={`hover:text-[#00B4A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'exams' ? 'text-[#00B4A6]' : ''
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'exams' ? 'text-[#6256D9]' : ''
               }`}
             >
               Examens
             </button>
             <button
               onClick={() => navigateTo('student')}
-              className={`hover:text-[#00B4A6] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isWorkspaceView ? 'text-[#00B4A6]' : ''
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isWorkspaceView ? 'text-[#6256D9]' : ''
               }`}
             >
-              Espaces
+              {t.navSpaces}
             </button>
           </nav>
 
-          {/* Zone 3: 1 primary CTA */}
+          {/* Zone 3: Language toggle + 1 primary CTA */}
           <div className="flex items-center gap-3 shrink-0">
+            <button
+              onClick={() =>
+                setLocale((prev) => (prev === 'fr' ? 'en' : prev === 'en' ? 'ar' : 'fr'))
+              }
+              aria-label="Changer de langue"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white border border-[#6256D9]/20 text-xs font-bold text-[#1E1B3A] hover:border-[#6256D9] cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5 text-[#6256D9]" />
+              {t.langLabel}
+            </button>
+
             {isAuthenticated ? (
               <button
                 onClick={handleSignOut}
-                className="px-4 py-2 rounded-xl border border-[#0B2D5B]/20 hover:border-[#0B2D5B] text-xs font-semibold text-[#0B2D5B] whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 py-2 rounded-full border border-[#6256D9]/25 hover:border-[#6256D9] bg-white text-xs font-semibold text-[#1E1B3A] whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Déconnexion
+                {t.navLogout}
               </button>
             ) : (
               <button
-                onClick={handleSignIn}
-                className="px-4 py-2 rounded-xl bg-[#00B4A6] hover:bg-[#009b8f] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => navigateTo('auth')}
+                className="px-5 py-2 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
               >
-                Connexion
+                {t.navLogin}
               </button>
             )}
             <button
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Menu mobile"
-              className="md:hidden p-2 rounded-lg text-[#0B2D5B] hover:bg-[#0B2D5B]/5 cursor-pointer"
+              className="md:hidden p-2 rounded-lg text-[#1E1B3A] hover:bg-[#6256D9]/10 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -182,36 +228,59 @@ export default function App() {
 
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[#0B2D5B]/10 bg-white px-6 py-4 flex flex-col gap-3 text-sm font-semibold">
-            <button onClick={() => navigateTo('curriculum')} className="text-left py-1.5">Parcours CP–Terminale</button>
-            <button onClick={() => navigateTo('tools')} className="text-left py-1.5">Outils interactifs</button>
-            <button onClick={() => navigateTo('ai-generator')} className="text-left py-1.5">Générateur IA</button>
-            <button onClick={() => navigateTo('exams')} className="text-left py-1.5">Examens</button>
-            <button onClick={() => navigateTo('student')} className="text-left py-1.5">Espace Élève</button>
-            <button onClick={() => navigateTo('parent')} className="text-left py-1.5">Espace Parents</button>
-            <button onClick={() => navigateTo('teacher')} className="text-left py-1.5">Espace Enseignants</button>
-            <button onClick={() => navigateTo('admin')} className="text-left py-1.5">Administration</button>
+          <div className="md:hidden border-t border-[#6256D9]/15 bg-white px-6 py-4 flex flex-col gap-3 text-sm font-semibold">
+            <button onClick={() => navigateTo('curriculum')} className="text-left py-1.5">
+              {t.navPaths} CP–Terminale
+            </button>
+            <button onClick={() => navigateTo('subjects')} className="text-left py-1.5">
+              {t.navSubjects}
+            </button>
+            <button onClick={() => navigateTo('tools')} className="text-left py-1.5">
+              Outils interactifs
+            </button>
+            <button onClick={() => navigateTo('ai-generator')} className="text-left py-1.5">
+              Générateur IA
+            </button>
+            <button onClick={() => navigateTo('exams')} className="text-left py-1.5">
+              Examens
+            </button>
+            <button onClick={() => navigateTo('student')} className="text-left py-1.5">
+              Espace Élève
+            </button>
+            <button onClick={() => navigateTo('parent')} className="text-left py-1.5">
+              Espace Parents
+            </button>
+            <button onClick={() => navigateTo('teacher')} className="text-left py-1.5">
+              Espace Enseignants
+            </button>
+            <button onClick={() => navigateTo('content_manager')} className="text-left py-1.5">
+              Gestionnaire de contenus
+            </button>
+            <button onClick={() => navigateTo('admin')} className="text-left py-1.5">
+              Administration
+            </button>
           </div>
         )}
       </header>
 
       {authError && (
         <div className="max-w-7xl mx-auto px-6 mt-4 w-full">
-          <div className="p-3 rounded-xl bg-[#FF8C42]/15 border border-[#FF8C42]/40 text-xs font-semibold text-[#0B2D5B]">
+          <div className="p-3 rounded-xl bg-[#FF7185]/15 border border-[#FF7185]/40 text-xs font-semibold text-[#1E1B3A]">
             {authError}
           </div>
         </div>
       )}
 
-      {/* WORKSPACE ROLE BAR (below header fold when inside Espaces) */}
+      {/* WORKSPACE ROLE BAR */}
       {isWorkspaceView && (
-        <div className="border-b border-[#0B2D5B]/10 bg-white">
+        <div className="border-b border-[#6256D9]/15 bg-white">
           <div className="max-w-7xl mx-auto px-6 py-2.5 flex items-center gap-2 overflow-x-auto">
             {(
               [
                 { id: 'student', label: 'Espace Élève' },
                 { id: 'parent', label: 'SAVIA Parents' },
                 { id: 'teacher', label: 'SAVIA Enseignants' },
+                { id: 'content_manager', label: 'Gestion Contenus' },
                 { id: 'admin', label: 'Back-office Admin' },
                 { id: 'pricing', label: 'Abonnements (DT / €)' },
               ] as const
@@ -219,10 +288,10 @@ export default function App() {
               <button
                 key={tab.id}
                 onClick={() => navigateTo(tab.id)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer ${
                   view === tab.id
-                    ? 'bg-[#0B2D5B] text-white'
-                    : 'text-[#0B2D5B]/75 hover:bg-[#0B2D5B]/5'
+                    ? 'bg-[#6256D9] text-white'
+                    : 'text-[#1E1B3A]/75 hover:bg-[#6256D9]/10'
                 }`}
               >
                 {tab.label}
@@ -236,12 +305,33 @@ export default function App() {
       <main className="flex-1">
         {view === 'landing' && (
           <LandingPage
+            t={t}
+            locale={locale}
+            onChangeLocale={setLocale}
             onNavigate={navigateTo}
             onSelectGrade={(g) => setSelectedGrade(g)}
             onOpenChapter={openChapter}
             onOpenTutor={() => setTutorOpen(true)}
             isAuthenticated={isAuthenticated}
-            onSignIn={handleSignIn}
+            onSignIn={() => navigateTo('auth')}
+          />
+        )}
+
+        {view === 'auth' && (
+          <AuthView
+            isAuthenticated={isAuthenticated}
+            onGoogleSignIn={handleAuthWithRole}
+            onNavigateDashboard={(r) => navigateTo(r)}
+          />
+        )}
+
+        {view === 'subjects' && (
+          <SubjectsPage
+            onOpenCurriculumWithSubject={(gradeCode) => {
+              setSelectedGrade(gradeCode);
+              navigateTo('curriculum');
+            }}
+            onOpenChapter={openChapter}
           />
         )}
 
@@ -292,7 +382,11 @@ export default function App() {
 
         {view === 'exams' && <ExamPrepView />}
 
-        {(view === 'student' || view === 'parent' || view === 'teacher' || view === 'admin') && (
+        {(view === 'student' ||
+          view === 'parent' ||
+          view === 'teacher' ||
+          view === 'content_manager' ||
+          view === 'admin') && (
           <RoleDashboards
             mode={view}
             isAuthenticated={isAuthenticated}
@@ -329,10 +423,10 @@ export default function App() {
       {/* GLOBAL PERSISTENT AI TUTOR LAUNCHER */}
       <button
         onClick={() => setTutorOpen(true)}
-        className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full bg-[#0B2D5B] hover:bg-[#00B4A6] text-white text-xs font-bold shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer"
+        className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer"
       >
-        <Sparkles className="w-4 h-4 text-[#F4C430]" />
-        <span>SAVIA IA</span>
+        <Sparkles className="w-4 h-4 text-[#FFB84D]" />
+        <span>SAVI IA</span>
       </button>
 
       <AiTutorDrawer
