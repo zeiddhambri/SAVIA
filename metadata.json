@@ -1,0 +1,8 @@
+{
+  "name": "SAVIA",
+  "description": "SAVIA — Plateforme éducative intelligente CP–Terminale pour les élèves du système éducatif français en Tunisie. Chaque jour, un pas vers la réussite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
