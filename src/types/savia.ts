@@ -1,10 +1,12 @@
 import type { CycleId } from '../data/curriculumCatalog.ts';
 
 export type UserRole = 'student' | 'parent' | 'teacher' | 'content_manager' | 'admin';
+export type CompanionGender = 'boy' | 'girl';
 
 export type AppView =
   | 'landing'
   | 'curriculum'
+  | 'programme-cp'
   | 'subjects'
   | 'chapter'
   | 'tools'

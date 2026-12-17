@@ -4,7 +4,7 @@ import { Globe, Menu, Sparkles, X } from 'lucide-react';
 import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase.ts';
 import { GRADES, type CycleId } from './data/curriculumCatalog.ts';
 import { TRANSLATIONS, type Locale } from './i18n/translations.ts';
-import type { AccountBundle, AppView, TutorContext, UserRole } from './types/savia.ts';
+import type { AccountBundle, AppView, CompanionGender, TutorContext, UserRole } from './types/savia.ts';
 import { SaviaLogo } from './components/SaviaBrand.tsx';
 import { LandingPage } from './components/LandingPage.tsx';
 import { CurriculumBrowser } from './components/CurriculumBrowser.tsx';
@@ -17,6 +17,7 @@ import { RoleDashboards } from './components/RoleDashboards.tsx';
 import { PricingAndPrivacyView } from './components/PricingAndPrivacyView.tsx';
 import { AuthView } from './components/AuthView.tsx';
 import { AiTutorDrawer } from './components/AiTutorDrawer.tsx';
+import { ProgrammeCP } from './components/ProgrammeCP.tsx';
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>('fr');
@@ -30,6 +31,24 @@ export default function App() {
     subject: 'maths',
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [companionGender, setCompanionGenderState] = useState<CompanionGender>(() => {
+    try {
+      const saved = localStorage.getItem('savia_companion_gender');
+      return saved === 'boy' || saved === 'girl' ? saved : 'girl';
+    } catch {
+      return 'girl';
+    }
+  });
+
+  const setCompanionGender = (next: CompanionGender) => {
+    setCompanionGenderState(next);
+    try {
+      localStorage.setItem('savia_companion_gender', next);
+    } catch {
+      // ignore storage failure
+    }
+  };
 
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [account, setAccount] = useState<AccountBundle | null>(null);
@@ -81,8 +100,13 @@ export default function App() {
     }
   };
 
-  const handleAuthWithRole = async (selectedRole: UserRole, selectedGradeCode: string) => {
+  const handleAuthWithRole = async (
+    selectedRole: UserRole,
+    selectedGradeCode: string,
+    selectedGender: CompanionGender,
+  ) => {
     setAuthError('');
+    setCompanionGender(selectedGender);
     try {
       if (!auth.currentUser) {
         await signInWithGoogle();
@@ -132,7 +156,8 @@ export default function App() {
 
   return (
     <div dir={t.dir} className="min-h-screen flex flex-col bg-[#F5F3EC] text-[#1E1B3A]">
-      {/* TOP BAR CONTRACT: 3 ZONES SEPARATED BY gap-8 */}
+      {/* TOP BAR CONTRACT: 3 ZONES SEPARATED BY gap-8 (hidden on standalone Programme CP view) */}
+      {view !== 'programme-cp' && (
       <header className="sticky top-0 z-40 bg-[#F5F3EC]/95 backdrop-blur-sm border-b border-[#6256D9]/15">
         <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between gap-8">
           {/* Zone 1: Brand mark */}
@@ -262,6 +287,7 @@ export default function App() {
           </div>
         )}
       </header>
+      )}
 
       {authError && (
         <div className="max-w-7xl mx-auto px-6 mt-4 w-full">
@@ -314,12 +340,16 @@ export default function App() {
             onOpenTutor={() => setTutorOpen(true)}
             isAuthenticated={isAuthenticated}
             onSignIn={() => navigateTo('auth')}
+            companionGender={companionGender}
+            onChangeCompanionGender={setCompanionGender}
           />
         )}
 
         {view === 'auth' && (
           <AuthView
             isAuthenticated={isAuthenticated}
+            companionGender={companionGender}
+            onChangeCompanionGender={setCompanionGender}
             onGoogleSignIn={handleAuthWithRole}
             onNavigateDashboard={(r) => navigateTo(r)}
           />
@@ -335,11 +365,24 @@ export default function App() {
           />
         )}
 
+        {view === 'programme-cp' && (
+          <ProgrammeCP
+            companionGender={companionGender}
+            onChangeCompanionGender={setCompanionGender}
+            onNavigateHome={() => navigateTo('landing')}
+            onOpenBadges={() => navigateTo('student')}
+            onOpenProfile={() => navigateTo('student')}
+          />
+        )}
+
         {view === 'curriculum' && (
           <CurriculumBrowser
             selectedGrade={selectedGrade}
             onSelectGrade={setSelectedGrade}
             onOpenChapter={openChapter}
+            companionGender={companionGender}
+            onChangeCompanionGender={setCompanionGender}
+            onOpenExams={() => navigateTo('exams')}
             onOpenGeneratorWithContext={(grade, subject) => {
               setGeneratorPreset({ grade, subject });
               navigateTo('ai-generator');
@@ -406,6 +449,8 @@ export default function App() {
               setTutorOpen(true);
             }}
             onSignedOutAfterDelete={handleSignOut}
+            companionGender={companionGender}
+            onChangeCompanionGender={setCompanionGender}
           />
         )}
 
@@ -426,13 +471,14 @@ export default function App() {
         className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer"
       >
         <Sparkles className="w-4 h-4 text-[#FFB84D]" />
-        <span>SAVI IA</span>
+        <span>{companionGender === 'girl' ? 'Savia IA' : 'Savi IA'}</span>
       </button>
 
       <AiTutorDrawer
         isOpen={tutorOpen}
         onClose={() => setTutorOpen(false)}
         context={tutorContext}
+        companionGender={companionGender}
       />
     </div>
   );

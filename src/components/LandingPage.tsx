@@ -24,13 +24,15 @@ import {
   Users,
 } from 'lucide-react';
 import { TUNISIA_HOMOLOGATED_SCHOOLS } from '../data/curriculumCatalog.ts';
-import type { AppView } from '../types/savia.ts';
+import { SAVIA_TIERS } from '../data/saviaTiers.ts';
+import type { AppView, CompanionGender } from '../types/savia.ts';
 import type { Locale, TranslationDict } from '../i18n/translations.ts';
 import {
   SaviaLogo,
   SaviaTreasureChest,
   SaviHeroScene,
   SaviIllustration,
+  type CompanionMode,
   type SaviMood,
 } from './SaviaBrand.tsx';
 
@@ -44,6 +46,8 @@ interface LandingPageProps {
   onOpenTutor: () => void;
   isAuthenticated: boolean;
   onSignIn: () => void;
+  companionGender: CompanionGender;
+  onChangeCompanionGender: (gender: CompanionGender) => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -55,12 +59,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenChapter,
   onOpenTutor,
   isAuthenticated,
+  companionGender,
+  onChangeCompanionGender,
 }) => {
   const [activeChallengeTab, setActiveChallengeTab] = useState<
     'daily' | 'stars' | 'badges' | 'missions' | 'milestones'
   >('daily');
   const [celebratePreview, setCelebratePreview] = useState(false);
   const [activeSaviExpr, setActiveSaviExpr] = useState<number>(0);
+  const [companionPreview, setCompanionPreview] = useState<CompanionMode>('duo');
+  const [selectedTierIdx, setSelectedTierIdx] = useState<number>(0);
+  const [showEvolutionBoard, setShowEvolutionBoard] = useState<boolean>(false);
   const [paceLevel, setPaceLevel] = useState<'decouverte' | 'entrainement' | 'defi'>('entrainement');
 
   const universeDoors = [
@@ -445,7 +454,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 key={range}
                 onClick={() => {
                   onSelectGrade(targetGrade);
-                  onNavigate('curriculum');
+                  onNavigate(targetGrade === 'CP' ? 'programme-cp' : 'curriculum');
                 }}
                 className={`group relative text-left p-6 rounded-[28px] border-2 ${bg} ${border} shadow-sm transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between cursor-pointer`}
               >
@@ -635,27 +644,108 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* 6. MEET SAVI ("Salut ! Moi, c'est SAVI.") */}
+      {/* 6. MEET SAVI & SAVIA DUO + CONNECTION LOGIC */}
       <section id="meet-savi" className="py-16 bg-[#F5F3EC] border-t border-[#6256D9]/10">
         <div className="max-w-7xl mx-auto px-6">
           <div className="rounded-[34px] bg-white border border-[#6256D9]/15 shadow-sm p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-5 flex flex-col items-center justify-center gap-4">
-              <div className="p-4 rounded-[28px] bg-[#FAF9FE] border border-[#6256D9]/15 transition-transform duration-200 hover:scale-[1.02]">
-                <SaviIllustration mood={currentExpr.mood} size={220} />
+              <div className="p-3 rounded-[28px] bg-[#FAF9FE] border border-[#6256D9]/15 transition-transform duration-200 hover:scale-[1.02]">
+                <SaviIllustration mood={currentExpr.mood} size={280} companion={companionPreview} />
               </div>
-              <p className="text-xs font-bold text-[#6256D9]">
-                Humeur actuelle : {currentExpr.label}
-              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(
+                  [
+                    { id: 'duo', label: 'Duo Savi & Savia' },
+                    { id: 'boy', label: 'Savi (Garçon)' },
+                    { id: 'girl', label: 'Savia (Fille)' },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setCompanionPreview(item.id);
+                      if (item.id === 'boy' || item.id === 'girl') {
+                        onChangeCompanionGender(item.id);
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+                      companionPreview === item.id
+                        ? 'bg-[#6256D9] text-white'
+                        : 'bg-[#F5F3EC] text-[#1E1B3A]/80 hover:bg-[#EFEBFD]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="lg:col-span-7 space-y-5">
-              <p className="text-xs font-bold text-[#6256D9]">Ton compagnon d’apprentissage</p>
+              <p className="text-xs font-bold text-[#6256D9]">
+                Nos mascottes · Un compagnon adapté à chaque élève
+              </p>
               <h2 className="font-display font-bold text-3xl lg:text-4xl text-[#1E1B3A]">
                 {t.meetSaviTitle}
               </h2>
               <p className="text-base sm:text-lg text-[#1E1B3A]/85 leading-relaxed">
                 {t.meetSaviIntro}
               </p>
+
+              {/* Boy -> Savi / Girl -> Savia connection rule cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeCompanionGender('boy');
+                    setCompanionPreview('boy');
+                  }}
+                  className={`p-3.5 rounded-2xl border-2 text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                    companionGender === 'boy'
+                      ? 'bg-[#EFEBFD] border-[#6256D9]'
+                      : 'bg-[#F5F3EC] border-[#6256D9]/20 hover:border-[#6256D9]'
+                  }`}
+                >
+                  <img
+                    src="/assets/savi/savi_avatar_hd.png"
+                    alt="Savi"
+                    referrerPolicy="no-referrer"
+                    className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm shrink-0"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-[#6256D9]">Élève garçon connecté</p>
+                    <p className="font-display font-bold text-sm text-[#1E1B3A]">
+                      → Savi t’accompagne
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeCompanionGender('girl');
+                    setCompanionPreview('girl');
+                  }}
+                  className={`p-3.5 rounded-2xl border-2 text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                    companionGender === 'girl'
+                      ? 'bg-[#FFEBEF] border-[#FF7185]'
+                      : 'bg-[#F5F3EC] border-[#FF7185]/25 hover:border-[#FF7185]'
+                  }`}
+                >
+                  <img
+                    src="/assets/savi/savia_girl_avatar_hd.png"
+                    alt="Savia"
+                    referrerPolicy="no-referrer"
+                    className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-sm shrink-0"
+                  />
+                  <div>
+                    <p className="text-xs font-bold text-[#D94660]">Élève fille connectée</p>
+                    <p className="font-display font-bold text-sm text-[#1E1B3A]">
+                      → Savia t’accompagne
+                    </p>
+                  </div>
+                </button>
+              </div>
 
               <div className="flex flex-wrap gap-2">
                 {saviExpressions.map((expr, idx) => (
@@ -681,9 +771,159 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={onOpenTutor}
                 className="px-6 py-3 rounded-full bg-[#46C7A5] hover:bg-[#38b594] active:scale-95 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-transform"
               >
-                <Sparkles className="w-4 h-4" /> Poser une question à SAVI IA
+                <Sparkles className="w-4 h-4" />
+                <span>
+                  Poser une question à {companionGender === 'girl' ? 'Savia IA' : 'Savi IA'}
+                </span>
               </button>
             </div>
+          </div>
+
+          {/* 4-TIER EVOLUTION SHOWCASE (Explorateur -> Aventurier -> Stratège -> Coach) */}
+          <div className="mt-8 rounded-[34px] bg-white border border-[#6256D9]/15 shadow-sm p-6 sm:p-10 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold text-[#6256D9] mb-1">
+                  Évolution du CP à la Terminale · Design System Savi &amp; Savia
+                </p>
+                <h3 className="font-display font-bold text-2xl sm:text-3xl text-[#1E1B3A]">
+                  Les 4 paliers d’accompagnement SAVIA
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEvolutionBoard((v) => !v)}
+                className="px-4 py-2 rounded-full bg-[#EFEBFD] hover:bg-[#6256D9] hover:text-white text-[#6256D9] text-xs font-bold transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                {showEvolutionBoard ? 'Masquer la planche des 4 paliers' : 'Voir la planche visuelle des 4 paliers'}
+              </button>
+            </div>
+
+            {showEvolutionBoard && (
+              <div className="rounded-2xl overflow-hidden border border-[#6256D9]/20 bg-[#FAF9FE] p-3">
+                <img
+                  src="/assets/aistudio/savia_visuel_3_1e29eafc.webp"
+                  alt="Planche complète d’évolution des mascottes Savi et Savia en 4 paliers"
+                  className="w-full h-auto rounded-xl object-contain"
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {SAVIA_TIERS.map((tier, idx) => {
+                const active = selectedTierIdx === idx;
+                return (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    onClick={() => setSelectedTierIdx(idx)}
+                    className={`p-4 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                      active
+                        ? `${tier.softBg} border-[#6256D9] shadow-sm`
+                        : 'bg-[#FAF9FE] border-[#6256D9]/15 hover:border-[#6256D9]/45'
+                    }`}
+                  >
+                    <p className="text-[11px] font-bold text-[#6256D9]">
+                      {tier.stepNumber}. {tier.name}
+                    </p>
+                    <p className="font-display font-bold text-sm text-[#1E1B3A] mt-0.5">
+                      {tier.gradesRange}
+                    </p>
+                    <p className="text-xs text-[#1E1B3A]/70 mt-1">{tier.subtitle}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {(() => {
+              const tier = SAVIA_TIERS[selectedTierIdx] || SAVIA_TIERS[0];
+              const targetGrade = tier.gradeCodes[0] || 'CP';
+              return (
+                <div className="rounded-2xl bg-[#FAF9FE] border border-[#6256D9]/15 p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-7 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-3 py-1 rounded-full bg-[#6256D9] text-white text-xs font-bold">
+                        Palier {tier.stepNumber} · {tier.name}
+                      </span>
+                      <span className="text-xs font-bold text-[#1E1B3A]/70">
+                        {tier.cycleLabel}
+                        {tier.examLabel ? ` · Objectif ${tier.examLabel}` : ''}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#1E1B3A]/80 leading-relaxed">{tier.toneSummary}</p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="p-3.5 rounded-xl bg-white border border-[#6256D9]/20 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <img
+                            src="/assets/savi/savi_avatar_hd.png"
+                            alt="Savi"
+                            referrerPolicy="no-referrer"
+                            className="w-6 h-6 rounded-full object-cover"
+                          />
+                          <span className="text-xs font-bold text-[#6256D9]">Savi (Garçon)</span>
+                        </div>
+                        <p className="text-xs font-semibold text-[#1E1B3A]">
+                          « {tier.microCopy.boy.greeting} »
+                        </p>
+                        <p className="text-[11px] text-[#1E1B3A]/65">
+                          Indice : « {tier.microCopy.boy.errorHint} »
+                        </p>
+                      </div>
+
+                      <div className="p-3.5 rounded-xl bg-white border border-[#FF7185]/25 space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <img
+                            src="/assets/savi/savia_girl_avatar_hd.png"
+                            alt="Savia"
+                            referrerPolicy="no-referrer"
+                            className="w-6 h-6 rounded-full object-cover"
+                          />
+                          <span className="text-xs font-bold text-[#D94660]">Savia (Fille)</span>
+                        </div>
+                        <p className="text-xs font-semibold text-[#1E1B3A]">
+                          « {tier.microCopy.girl.greeting} »
+                        </p>
+                        <p className="text-[11px] text-[#1E1B3A]/65">
+                          Indice : « {tier.microCopy.girl.errorHint} »
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-5 space-y-3">
+                    <p className="text-xs font-bold text-[#1E1B3A]">
+                      Mécaniques de gamification adaptées :
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                      {tier.mechanics.map((m) => (
+                        <div
+                          key={m.title}
+                          className="px-3 py-2 rounded-xl bg-white border border-[#6256D9]/15 flex items-start gap-2"
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-[#46C7A5] shrink-0 mt-0.5" />
+                          <div>
+                            <p className="text-xs font-bold text-[#1E1B3A]">{m.title}</p>
+                            <p className="text-[11px] text-[#1E1B3A]/65">{m.detail}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectGrade(targetGrade);
+                        onNavigate(targetGrade === 'CP' ? 'programme-cp' : 'curriculum');
+                      }}
+                      className="w-full py-2.5 px-4 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Explorer le programme {tier.gradesRange}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </section>
@@ -835,7 +1075,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="flex items-center gap-4 shrink-0">
-              <SaviIllustration mood="primary" size={160} />
+              <SaviIllustration mood="primary" size={180} companion="duo" />
             </div>
           </div>
         </div>

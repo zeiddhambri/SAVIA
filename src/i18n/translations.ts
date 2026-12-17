@@ -76,9 +76,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     gamificationTitle: 'Les défis SAVIA',
     gamificationSubtitle:
       'Une chasse au trésor éducative pour rester motivé jour après jour, sans pression ni classement injuste.',
-    meetSaviTitle: 'Rencontre SAVI, ton compagnon',
+    meetSaviTitle: 'Rencontre Savi & Savia, tes compagnons',
     meetSaviIntro:
-      'Salut ! Moi, c’est SAVI. Je suis là pour t’aider à apprendre, relever des défis et célébrer toutes tes victoires !',
+      'Connecté en tant que garçon ? Savi t’accompagne pas à pas ! Connectée en tant que fille ? Savia est à tes côtés pour t’aider et célébrer chaque victoire !',
     personalizedTitle: 'Chacun avance à son rythme.',
     personalizedSubtitle:
       'Un accompagnement intelligent qui s’ajuste à tes forces et t’aide là où tu en as besoin.',
@@ -129,9 +129,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     gamificationTitle: 'SAVIA Challenges',
     gamificationSubtitle:
       'An educational treasure hunt designed to keep you motivated day after day.',
-    meetSaviTitle: 'Meet SAVI, your learning buddy',
+    meetSaviTitle: 'Meet Savi & Savia, your learning companions',
     meetSaviIntro:
-      'Hi! I’m SAVI. I’m here to help you learn, take on challenges, and celebrate all your victories!',
+      'Logged in as a boy? Savi guides and cheers you on! Logged in as a girl? Savia is right by your side to help you succeed!',
     personalizedTitle: 'Everyone progresses at their own pace.',
     personalizedSubtitle:
       'Smart guidance that adapts to your strengths and supports you whenever you need a hand.',
@@ -182,9 +182,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     gamificationTitle: 'تحديات SAVIA',
     gamificationSubtitle:
       'رحلة كنز تعليمية تشجّعك على التقدّم يومياً بمتعة وثقة.',
-    meetSaviTitle: 'تعرّف على SAVI، رفيقك في التعلّم',
+    meetSaviTitle: 'تعرّف على سافي وسافيا، رفيقَي التعلّم',
     meetSaviIntro:
-      'مرحباً! أنا SAVI. أنا هنا لأساعدك على الفهم، وخوض التحديات، والاحتفال بكل نجاحاتك!',
+      'عند الاتصال كولد يرافقك سافي ويساعدك خطوة بخطوة، وعند الاتصال كبنت ترافقك سافيا وتشجّعك في كل تحدٍ!',
     personalizedTitle: 'كل تلميذ يتقدّم بالنسق المناسب له.',
     personalizedSubtitle:
       'مرافقة ذكية تتكيّف مع مستواك وتدعمك في كل مرحلة.',

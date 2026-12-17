@@ -20,7 +20,8 @@ import {
   Users,
 } from 'lucide-react';
 import { COMPLETE_CHAPTERS, GRADES, SUBJECTS } from '../data/curriculumCatalog.ts';
-import type { AccountBundle } from '../types/savia.ts';
+import { getTierByGrade, getTierCopy } from '../data/saviaTiers.ts';
+import type { AccountBundle, CompanionGender } from '../types/savia.ts';
 import { authFetch } from '../lib/firebase.ts';
 import { SaviaLogo, SaviaMascot, SaviIllustration } from './SaviaBrand.tsx';
 
@@ -33,6 +34,8 @@ interface RoleDashboardsProps {
   onOpenChapter: (slug: string) => void;
   onOpenTutor: () => void;
   onSignedOutAfterDelete: () => void;
+  companionGender?: CompanionGender;
+  onChangeCompanionGender?: (gender: CompanionGender) => void;
 }
 
 export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
@@ -44,6 +47,8 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   onOpenChapter,
   onOpenTutor,
   onSignedOutAfterDelete,
+  companionGender = 'girl',
+  onChangeCompanionGender,
 }) => {
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -133,6 +138,17 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   const sp = account.studentProfile;
   const currentGrade = sp?.gradeCode || '4e';
   const currentCycle = sp?.cycle || 'college';
+  const activeTier = getTierByGrade(currentGrade);
+  const tierCopy = getTierCopy(activeTier, companionGender);
+
+  const tierKpiLabels =
+    activeTier.id === 'explorer'
+      ? { lessons: 'Leçons illustrées', practice: 'Jeux & essais', reward: 'Étoiles & Badges', streak: 'Jours d’exploration' }
+      : activeTier.id === 'adventurer'
+        ? { lessons: 'Quêtes prêtes', practice: 'Défis réalisés', reward: 'Trophées gagnés', streak: 'Série active' }
+        : activeTier.id === 'strategist'
+          ? { lessons: 'Chapitres clés', practice: 'Sprints & essais', reward: 'Badges méthode', streak: 'Série régularité' }
+          : { lessons: 'Fiches & cours', practice: 'Entraînements', reward: 'Paliers validés', streak: 'Régularité hebdo' };
 
   const masteryAvg =
     account.progress.length > 0
@@ -365,14 +381,15 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 onClick={onOpenTutor}
                 className="w-full py-2.5 rounded-full bg-[#FFB84D] hover:bg-[#f2a835] text-[#1E1B3A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5" /> Demander à SAVI IA
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Demander à {companionGender === 'girl' ? 'Savia IA' : 'Savi IA'}</span>
               </button>
             </div>
           </aside>
 
           {/* Main Student Dashboard Canvas */}
           <div className="lg:col-span-9 p-6 sm:p-8 bg-[#FAF9FE] space-y-6">
-            {/* Greeting Row matching the photo */}
+            {/* Greeting Row + Active Companion Logic */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 {currentCycle === 'lycee' ? (
@@ -380,23 +397,68 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                     {account.user.displayName.slice(0, 1).toUpperCase()}
                   </div>
                 ) : (
-                  <SaviIllustration mood="encouraging" size={56} />
+                  <SaviIllustration mood="encouraging" size={56} companion={companionGender} />
                 )}
                 <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#EFEBFD] text-[#6256D9] text-[11px] font-bold">
+                      Palier {activeTier.stepNumber} · {activeTier.name} ({activeTier.gradesRange}
+                      {activeTier.examLabel ? ` · ${activeTier.examLabel}` : ''})
+                    </span>
+                  </div>
                   <h1 className="font-display font-bold text-2xl text-[#1E1B3A]">
                     Bonjour {account.user.displayName} !
                   </h1>
-                  <p className="text-sm text-[#1E1B3A]/70 font-semibold">
-                    Tu progresses super bien en classe de {currentGrade} !
+                  <p className="text-sm text-[#1E1B3A]/75 font-semibold">
+                    {tierCopy.greeting}
                   </p>
                 </div>
               </div>
 
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FFF5DF] border border-[#FFB84D]/50 self-start sm:self-auto">
-                <Star className="w-4 h-4 text-[#FFB84D] fill-[#FFB84D]" />
-                <span className="font-mono-num text-sm font-bold text-[#1E1B3A]">
-                  {sp?.xpPoints ?? 0} pts
-                </span>
+              <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white border border-[#6256D9]/20">
+                  <button
+                    type="button"
+                    onClick={() => onChangeCompanionGender?.('boy')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                      companionGender === 'boy'
+                        ? 'bg-[#6256D9] text-white'
+                        : 'text-[#1E1B3A]/70 hover:text-[#1E1B3A]'
+                    }`}
+                  >
+                    <img
+                      src="/assets/savi/savi_avatar_hd.png"
+                      alt="Savi"
+                      referrerPolicy="no-referrer"
+                      className="w-4 h-4 rounded-full object-cover"
+                    />
+                    <span>Savi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeCompanionGender?.('girl')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
+                      companionGender === 'girl'
+                        ? 'bg-[#FF7185] text-white'
+                        : 'text-[#1E1B3A]/70 hover:text-[#1E1B3A]'
+                    }`}
+                  >
+                    <img
+                      src="/assets/savi/savia_girl_avatar_hd.png"
+                      alt="Savia"
+                      referrerPolicy="no-referrer"
+                      className="w-4 h-4 rounded-full object-cover"
+                    />
+                    <span>Savia</span>
+                  </button>
+                </div>
+
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FFF5DF] border border-[#FFB84D]/50">
+                  <Star className="w-4 h-4 text-[#FFB84D] fill-[#FFB84D]" />
+                  <span className="font-mono-num text-sm font-bold text-[#1E1B3A]">
+                    {sp?.xpPoints ?? 0} pts
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -478,7 +540,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                       <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
                         {COMPLETE_CHAPTERS.length}
                       </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Leçons prêtes</p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.lessons}</p>
                     </div>
                   </div>
 
@@ -490,7 +552,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                       <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
                         {account.progress.reduce((acc, p) => acc + p.attemptsCount, 0)}
                       </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Exercices tentés</p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.practice}</p>
                     </div>
                   </div>
 
@@ -502,7 +564,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                       <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
                         {unlockedBadgesCount}
                       </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Badges obtenus</p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.reward}</p>
                     </div>
                   </div>
 
@@ -514,7 +576,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                       <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
                         {sp?.streakDays ?? 1} j
                       </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">Série active</p>
+                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.streak}</p>
                     </div>
                   </div>
                 </div>
@@ -624,14 +686,57 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
               <div className="space-y-4 max-w-xl">
                 <SaviaMascot
                   cycle={currentCycle}
+                  gradeCode={currentGrade}
                   mood="celebrating"
-                  message={`Niveau ${sp?.levelNumber ?? 1} · Série de ${sp?.streakDays ?? 1} jour(s) ! Chaque effort compte.`}
+                  companion={companionGender}
+                  message={`${tierCopy.revisionReminder} (Niveau ${sp?.levelNumber ?? 1} · Série ${sp?.streakDays ?? 1} j)`}
                 />
                 <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-4">
                   <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Mon profil élève</h2>
                   <p className="text-sm text-[#1E1B3A]/80">
                     Nom : <strong>{account.user.displayName}</strong> · Classe : <strong>{currentGrade}</strong>
                   </p>
+                  <div>
+                    <label className="block text-xs font-bold text-[#1E1B3A] mb-2">
+                      Compagnon d’apprentissage actif
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onChangeCompanionGender?.('boy')}
+                        className={`p-3 rounded-xl border text-left text-xs font-bold flex items-center gap-2.5 cursor-pointer ${
+                          companionGender === 'boy'
+                            ? 'bg-[#EFEBFD] border-[#6256D9] text-[#1E1B3A]'
+                            : 'bg-[#F5F3EC] border-[#6256D9]/15 text-[#1E1B3A]/75'
+                        }`}
+                      >
+                        <img
+                          src="/assets/savi/savi_avatar_hd.png"
+                          alt="Savi"
+                          referrerPolicy="no-referrer"
+                          className="w-8 h-8 rounded-full object-cover"
+                        />
+                        <span>Garçon connecté → Savi</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeCompanionGender?.('girl')}
+                        className={`p-3 rounded-xl border text-left text-xs font-bold flex items-center gap-2.5 cursor-pointer ${
+                          companionGender === 'girl'
+                            ? 'bg-[#FFEBEF] border-[#FF7185] text-[#1E1B3A]'
+                            : 'bg-[#F5F3EC] border-[#6256D9]/15 text-[#1E1B3A]/75'
+                        }`}
+                      >
+                        <img
+                          src="/assets/savi/savia_girl_avatar_hd.png"
+                          alt="Savia"
+                          referrerPolicy="no-referrer"
+                          className="w-8 h-8 rounded-full object-cover"
+                        />
+                        <span>Fille connectée → Savia</span>
+                      </button>
+                    </div>
+                  </div>
                   <div>
                     <label className="block text-xs font-bold text-[#1E1B3A] mb-1">
                       Objectif hebdomadaire (minutes)

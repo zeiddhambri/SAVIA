@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
 import { GraduationCap, KeyRound, ShieldCheck, Users } from 'lucide-react';
 import { GRADES } from '../data/curriculumCatalog.ts';
-import type { UserRole } from '../types/savia.ts';
+import type { CompanionGender, UserRole } from '../types/savia.ts';
 
 interface AuthViewProps {
   isAuthenticated: boolean;
-  onGoogleSignIn: (selectedRole: UserRole, selectedGrade: string) => Promise<void>;
+  companionGender: CompanionGender;
+  onChangeCompanionGender: (gender: CompanionGender) => void;
+  onGoogleSignIn: (
+    selectedRole: UserRole,
+    selectedGrade: string,
+    selectedGender: CompanionGender,
+  ) => Promise<void>;
   onNavigateDashboard: (role: UserRole) => void;
 }
 
 export const AuthView: React.FC<AuthViewProps> = ({
   isAuthenticated,
+  companionGender,
+  onChangeCompanionGender,
   onGoogleSignIn,
   onNavigateDashboard,
 }) => {
@@ -22,7 +30,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const handleStart = async () => {
     setLoading(true);
     try {
-      await onGoogleSignIn(role, gradeCode);
+      await onGoogleSignIn(role, gradeCode, companionGender);
     } finally {
       setLoading(false);
     }
@@ -47,7 +55,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {(
             [
-              { id: 'student', label: 'Élève', desc: 'Cours, exercices et SAVI IA', Icon: GraduationCap },
+              { id: 'student', label: 'Élève', desc: 'Cours, exercices et Savi / Savia IA', Icon: GraduationCap },
               { id: 'parent', label: 'Parent', desc: 'Suivi multi-enfants', Icon: Users },
               { id: 'teacher', label: 'Enseignant', desc: 'Classes et devoirs', Icon: ShieldCheck },
             ] as const
@@ -69,21 +77,80 @@ export const AuthView: React.FC<AuthViewProps> = ({
         </div>
 
         {role === 'student' && (
-          <div>
-            <label className="block text-xs font-bold text-[#1E1B3A] mb-1.5">
-              Classe actuelle (CP à Terminale)
-            </label>
-            <select
-              value={gradeCode}
-              onChange={(e) => setGradeCode(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#6256D9]/25 bg-[#F5F3EC] text-sm font-semibold"
-            >
-              {GRADES.map((g) => (
-                <option key={g.code} value={g.code}>
-                  {g.code} — {g.label}
-                </option>
-              ))}
-            </select>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-[#1E1B3A] mb-2">
+                Profil élève &amp; compagnon d’apprentissage
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => onChangeCompanionGender('boy')}
+                  className={`p-3.5 rounded-2xl border flex items-center gap-3 text-left transition-colors cursor-pointer ${
+                    companionGender === 'boy'
+                      ? 'border-[#6256D9] bg-[#EFEBFD]'
+                      : 'border-[#1E1B3A]/15 bg-[#F5F3EC] hover:border-[#6256D9]'
+                  }`}
+                >
+                  <img
+                    src="/assets/savi/savi_avatar_hd.png"
+                    alt="Savi"
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-sm shrink-0"
+                  />
+                  <div>
+                    <p className="font-display font-bold text-sm text-[#1E1B3A]">
+                      Garçon · Savi t’accompagne
+                    </p>
+                    <p className="text-xs text-[#1E1B3A]/70">
+                      Savi reste à tes côtés pour t’aider et t’encourager.
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onChangeCompanionGender('girl')}
+                  className={`p-3.5 rounded-2xl border flex items-center gap-3 text-left transition-colors cursor-pointer ${
+                    companionGender === 'girl'
+                      ? 'border-[#FF7185] bg-[#FFEBEF]'
+                      : 'border-[#1E1B3A]/15 bg-[#F5F3EC] hover:border-[#FF7185]'
+                  }`}
+                >
+                  <img
+                    src="/assets/savi/savia_girl_avatar_hd.png"
+                    alt="Savia"
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-sm shrink-0"
+                  />
+                  <div>
+                    <p className="font-display font-bold text-sm text-[#1E1B3A]">
+                      Fille · Savia t’accompagne
+                    </p>
+                    <p className="text-xs text-[#1E1B3A]/70">
+                      Savia reste à tes côtés pour t’aider et t’encourager.
+                    </p>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#1E1B3A] mb-1.5">
+                Classe actuelle (CP à Terminale)
+              </label>
+              <select
+                value={gradeCode}
+                onChange={(e) => setGradeCode(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#6256D9]/25 bg-[#F5F3EC] text-sm font-semibold"
+              >
+                {GRADES.map((g) => (
+                  <option key={g.code} value={g.code}>
+                    {g.code} — {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )}
 

@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { Send, ShieldCheck, Sparkles, X } from 'lucide-react';
-import type { TutorContext } from '../types/savia.ts';
+import type { CompanionGender, TutorContext } from '../types/savia.ts';
 import { auth } from '../lib/firebase.ts';
+import { getTierByGrade, getTierCopy } from '../data/saviaTiers.ts';
 import { SaviIllustration } from './SaviaBrand.tsx';
 
 interface AiTutorDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   context: TutorContext;
+  companionGender?: CompanionGender;
 }
 
 interface Message {
@@ -15,11 +17,30 @@ interface Message {
   text: string;
 }
 
-export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({ isOpen, onClose, context }) => {
+export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
+  isOpen,
+  onClose,
+  context,
+  companionGender = 'girl',
+}) => {
+  const tier = getTierByGrade(context.gradeCode);
+  const tierCopy = getTierCopy(tier, companionGender);
+  const companionName = tierCopy.companionName;
+  const companionRole =
+    tier.id === 'coach'
+      ? 'Coach Méthodologique'
+      : tier.id === 'strategist'
+        ? 'Mentor de révision'
+        : tier.id === 'adventurer'
+          ? 'Allié d’autonomie'
+          : companionGender === 'girl'
+            ? 'Compagne d’apprentissage'
+            : 'Compagnon d’apprentissage';
+
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
-      text: `Bonjour ! Je suis SAVI, ton tuteur pédagogique SAVIA. Tu révises actuellement « ${context.chapterTitle} » (${context.gradeCode}). Pose-moi une question, demande un indice ou montre-moi ta démarche !`,
+      text: `${tierCopy.greeting} Tu travailles sur « ${context.chapterTitle} » (${context.gradeCode} · Palier ${tier.name}). Pose-moi une question, demande un indice ou partage ta démarche.`,
     },
   ]);
   const [input, setInput] = useState('');
@@ -90,12 +111,14 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({ isOpen, onClose, c
                 <Sparkles className="w-4 h-4 text-[#FFB84D]" />
               </div>
             ) : (
-              <SaviIllustration mood="explaining" size={40} />
+              <SaviIllustration mood="explaining" size={40} companion={companionGender} />
             )}
             <div className="min-w-0">
-              <h2 className="font-display font-bold text-sm truncate">SAVI · Assistant Pédagogique</h2>
+              <h2 className="font-display font-bold text-sm truncate">
+                {companionName} · {companionRole}
+              </h2>
               <p className="text-[11px] text-white/80 truncate">
-                {context.gradeCode} · {context.subjectName}
+                {context.gradeCode} · Palier {tier.name} · {context.subjectName}
               </p>
             </div>
           </div>
@@ -148,7 +171,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({ isOpen, onClose, c
 
           {loading && (
             <div className="p-3.5 rounded-2xl bg-white border border-[#6256D9]/15 text-xs text-[#6256D9] font-bold mr-8">
-              SAVI prépare une explication adaptée à ton niveau...
+              {companionName} prépare une explication adaptée à ton niveau...
             </div>
           )}
 

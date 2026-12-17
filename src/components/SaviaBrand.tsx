@@ -1,23 +1,26 @@
 import React from 'react';
 import type { CycleId } from '../data/curriculumCatalog.ts';
+import { getTierByGrade, getTierCopy } from '../data/saviaTiers.ts';
 
 interface SaviaLogoProps {
   variant?: 'color' | 'monochrome' | 'light';
   size?: 'sm' | 'md' | 'lg' | 'hero';
   showWordmark?: boolean;
   showMiniSavi?: boolean;
+  showDuoBadge?: boolean;
 }
 
 /**
  * SAVIA Brand Wordmark matching the official brand visual:
  * Bold rounded Fredoka "SAVIA" with a golden star perched above the "I"
- * and a warm golden-orange smile-arc swoosh underneath.
+ * and a warm golden-orange smile-arc swoosh underneath, paired with the Savi & Savia duo emblem.
  */
 export const SaviaLogo: React.FC<SaviaLogoProps> = ({
   variant = 'color',
   size = 'md',
   showWordmark = true,
   showMiniSavi = false,
+  showDuoBadge = false,
 }) => {
   const heightClass =
     size === 'sm' ? 'h-7' : size === 'lg' ? 'h-12' : size === 'hero' ? 'h-20 sm:h-24' : 'h-9';
@@ -25,18 +28,25 @@ export const SaviaLogo: React.FC<SaviaLogoProps> = ({
     variant === 'light' ? '#FFFFFF' : variant === 'monochrome' ? '#1E1B3A' : '#6256D9';
   const starColor = variant === 'monochrome' ? '#1E1B3A' : '#FFB84D';
   const arcColor = variant === 'monochrome' ? '#1E1B3A' : '#FFB84D';
+  const avatarDim = size === 'sm' ? 'w-7 h-7' : 'w-8 h-8';
 
   return (
-    <span className="inline-flex items-center gap-2 select-none whitespace-nowrap shrink-0">
+    <span className="inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0">
       {showMiniSavi && (
-        <img
-          src="/assets/savi/savi_avatar.png"
-          alt="SAVI"
-          referrerPolicy="no-referrer"
-          className={`${
-            size === 'sm' ? 'w-7 h-7' : 'w-8 h-8'
-          } rounded-full object-cover border border-[#6256D9]/25 bg-white shrink-0`}
-        />
+        <span className="inline-flex items-center -space-x-2 shrink-0">
+          <img
+            src="/assets/savi/savi_avatar_hd.png"
+            alt="Savi"
+            referrerPolicy="no-referrer"
+            className={`${avatarDim} rounded-full object-cover border-2 border-white ring-1 ring-[#6256D9]/25 bg-white shrink-0 relative z-10`}
+          />
+          <img
+            src="/assets/savi/savia_girl_avatar_hd.png"
+            alt="Savia"
+            referrerPolicy="no-referrer"
+            className={`${avatarDim} rounded-full object-cover border-2 border-white ring-1 ring-[#FF7185]/35 bg-white shrink-0`}
+          />
+        </span>
       )}
       {showWordmark ? (
         <svg
@@ -94,6 +104,11 @@ export const SaviaLogo: React.FC<SaviaLogoProps> = ({
           </text>
         </svg>
       )}
+      {showDuoBadge && (
+        <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-[#EFEBFD] border border-[#6256D9]/20 text-[11px] font-bold text-[#6256D9]">
+          Duo Savi &amp; Savia
+        </span>
+      )}
     </span>
   );
 };
@@ -109,35 +124,81 @@ export type SaviMood =
   | 'reading'
   | 'tablet';
 
+export type CompanionMode = 'boy' | 'girl' | 'duo';
+
 interface SaviIllustrationProps {
   mood?: SaviMood;
   size?: number;
+  companion?: CompanionMode;
 }
 
 /**
- * SAVI — Exact mascot artwork preserved directly from the official SAVIA visual photo.
+ * Exact Savi (boy), Savia (girl), and Duo artwork preserved directly from the official SAVIA visual boards.
  */
 export const SaviIllustration: React.FC<SaviIllustrationProps> = ({
   mood = 'encouraging',
   size = 84,
+  companion = 'duo',
 }) => {
   const isCompactAvatar = size <= 64;
-  const src = isCompactAvatar
-    ? '/assets/savi/savi_avatar.png'
-    : mood === 'tablet' || mood === 'explaining' || mood === 'thinking'
-      ? '/assets/savi/savi_tablet.png'
-      : '/assets/savi/savi_thumbsup.png';
+
+  if (isCompactAvatar && companion === 'duo') {
+    const dim = Math.max(32, Math.round(size * 0.78));
+    return (
+      <div className="inline-flex items-center -space-x-2.5 shrink-0">
+        <img
+          src="/assets/savi/savi_avatar_hd.png"
+          alt="Savi"
+          referrerPolicy="no-referrer"
+          style={{ width: dim, height: dim }}
+          className="rounded-full object-cover border-2 border-white ring-1 ring-[#6256D9]/25 bg-white"
+        />
+        <img
+          src="/assets/savi/savia_girl_avatar_hd.png"
+          alt="Savia"
+          referrerPolicy="no-referrer"
+          style={{ width: dim, height: dim }}
+          className="rounded-full object-cover border-2 border-white ring-1 ring-[#FF7185]/35 bg-white"
+        />
+      </div>
+    );
+  }
+
+  let src = '/src/assets/images/savi_savia_duo_hd_1797539604364.jpg';
+  let alt = 'Duo Savi et Savia';
+
+  if (companion === 'boy') {
+    alt = 'Mascotte Savi (garçon)';
+    src = isCompactAvatar
+      ? '/assets/savi/savi_avatar_hd.png'
+      : '/src/assets/images/savi_boy_hd_1797539604932.jpg';
+  } else if (companion === 'girl') {
+    alt = 'Mascotte Savia (fille)';
+    src = isCompactAvatar
+      ? '/assets/savi/savia_girl_avatar_hd.png'
+      : '/src/assets/images/savia_girl_hd_1797539605047.jpg';
+  } else {
+    alt = 'Duo Savi & Savia';
+    src =
+      mood === 'tablet' || mood === 'explaining' || mood === 'thinking'
+        ? '/src/assets/images/savi_savia_tablet_hd_1797539604435.jpg'
+        : '/src/assets/images/savi_savia_duo_hd_1797539604364.jpg';
+  }
 
   return (
     <div
       style={{ width: size, height: size }}
       className={`${
-        isCompactAvatar ? 'rounded-full border border-[#6256D9]/20' : 'rounded-2xl'
+        isCompactAvatar
+          ? `rounded-full border-2 ${
+              companion === 'girl' ? 'border-[#FF7185]/35' : 'border-[#6256D9]/25'
+            }`
+          : 'rounded-2xl'
       } overflow-hidden bg-white shrink-0 flex items-center justify-center`}
     >
       <img
         src={src}
-        alt="Mascotte SAVI"
+        alt={alt}
         referrerPolicy="no-referrer"
         className={`w-full h-full ${isCompactAvatar ? 'object-cover' : 'object-contain'}`}
       />
@@ -229,12 +290,33 @@ export const SaviHeroScene: React.FC = () => {
         </svg>
       </div>
 
-      {/* Exact Hero SAVI Mascot from the photo */}
+      {/* Duo badge (bottom-center) */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-white/95 border border-[#6256D9]/25 shadow-sm flex items-center gap-2 whitespace-nowrap">
+        <span className="inline-flex items-center -space-x-1.5">
+          <img
+            src="/assets/savi/savi_avatar_hd.png"
+            alt="Savi"
+            referrerPolicy="no-referrer"
+            className="w-5 h-5 rounded-full object-cover border border-white"
+          />
+          <img
+            src="/assets/savi/savia_girl_avatar_hd.png"
+            alt="Savia"
+            referrerPolicy="no-referrer"
+            className="w-5 h-5 rounded-full object-cover border border-white"
+          />
+        </span>
+        <span className="font-display font-bold text-xs text-[#6256D9]">
+          Commençons l&apos;apprentissage avec Savi et Savia
+        </span>
+      </div>
+
+      {/* High-definition Hero Savi & Savia Duo */}
       <img
-        src="/assets/savi/savi_laptop_hero.png"
-        alt="Mascotte SAVI avec son ordinateur portable, ses livres et son diplôme"
+        src="/src/assets/images/savi_savia_hero_hd_1797539602636.jpg"
+        alt="Savi et Savia avec leurs ordinateurs portables, livres et diplôme"
         referrerPolicy="no-referrer"
-        className="relative z-10 w-full max-w-[440px] max-h-[395px] object-contain rounded-2xl"
+        className="relative z-10 w-full max-w-[480px] max-h-[400px] object-contain rounded-2xl pb-4"
       />
     </div>
   );
@@ -359,10 +441,20 @@ export const TunisiaAmbitionScene: React.FC = () => (
 
 export const SaviaMascot: React.FC<{
   cycle: CycleId;
+  gradeCode?: string;
   message?: string;
   mood?: SaviMood;
-}> = ({ cycle, message, mood }) => {
-  if (cycle === 'lycee') {
+  companion?: CompanionMode;
+}> = ({ cycle, gradeCode, message, mood, companion = 'boy' }) => {
+  const defaultGrade =
+    gradeCode || (cycle === 'primaire' ? 'CE1' : cycle === 'college' ? '4e' : 'Terminale');
+  const tier = getTierByGrade(defaultGrade);
+  const resolvedGender = companion === 'girl' ? 'girl' : 'boy';
+  const copy = getTierCopy(tier, resolvedGender);
+  const companionName =
+    companion === 'duo' ? 'Savi & Savia' : copy.companionName;
+
+  if (cycle === 'lycee' || tier.id === 'coach') {
     return (
       <div className="flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-white border border-[#6256D9]/20 shadow-sm">
         <div className="w-10 h-10 rounded-xl bg-[#6256D9] text-[#FFB84D] flex items-center justify-center shrink-0">
@@ -371,9 +463,11 @@ export const SaviaMascot: React.FC<{
           </svg>
         </div>
         <div>
-          <p className="text-xs font-bold text-[#6256D9]">Coach Méthodologie Lycée</p>
+          <p className="text-xs font-bold text-[#6256D9]">
+            Palier {tier.stepNumber} · {tier.name} ({companionName}) · {tier.gradesRange}
+          </p>
           <p className="text-sm text-[#1E1B3A] font-semibold">
-            {message || 'Cap sur tes objectifs : chaque session régulière consolide tes acquis.'}
+            {message || copy.greeting}
           </p>
         </div>
       </div>
@@ -384,13 +478,13 @@ export const SaviaMascot: React.FC<{
 
   return (
     <div className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-white border border-[#6256D9]/20 shadow-sm">
-      <SaviIllustration mood={resolvedMood} size={68} />
+      <SaviIllustration mood={resolvedMood} size={68} companion={companion} />
       <div>
         <p className="text-xs font-bold text-[#6256D9]">
-          {cycle === 'primaire' ? 'SAVI t’encourage !' : 'SAVI · Compagnon de révision'}
+          Palier {tier.stepNumber} · {tier.name} · {companionName} ({tier.roleTitle})
         </p>
         <p className="text-sm text-[#1E1B3A] font-semibold">
-          {message || 'Tu progresses ! Chaque jour, un pas vers la réussite.'}
+          {message || copy.greeting}
         </p>
       </div>
     </div>
