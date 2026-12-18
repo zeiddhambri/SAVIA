@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, Clock, GraduationCap, Play } from 'lucide-react';
 import { EXAM_TRACKS, type ExamTrack } from '../data/curriculumCatalog.ts';
 
-export const ExamPrepView: React.FC = () => {
+interface ExamPrepViewProps {
+  onOpenCampusExams?: () => void;
+}
+
+export const ExamPrepView: React.FC<ExamPrepViewProps> = ({ onOpenCampusExams }) => {
   const [selectedTrack, setSelectedTrack] = useState<ExamTrack>(EXAM_TRACKS[1]);
   const [simActive, setSimActive] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
@@ -43,6 +47,25 @@ export const ExamPrepView: React.FC = () => {
           Évaluations de primaire, entrée en 6e, Diplôme National du Brevet, Épreuves anticipées de
           français et Baccalauréat Général.
         </p>
+        {onOpenCampusExams && (
+          <div className="mt-4 p-4 rounded-2xl bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-indigo-300">
+                SAVIA Campus · Centre d’examens Collège &amp; Lycée
+              </p>
+              <p className="text-sm font-bold">
+                Accédez au simulateur de moyenne Brevet/Bac, à la distinction officiel vs IA et au suivi des scores
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenCampusExams}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              Ouvrir Examens SAVIA Campus
+            </button>
+          </div>
+        )}
       </div>
 
       {/* TRACK CARDS */}

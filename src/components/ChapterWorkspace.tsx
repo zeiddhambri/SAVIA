@@ -23,6 +23,7 @@ import {
 import type { AccountBundle } from '../types/savia.ts';
 import { authFetch } from '../lib/firebase.ts';
 import { SaviaMascot } from './SaviaBrand.tsx';
+import { AudioPromptPlayer, InteractiveSceneBoard } from './InteractiveExerciseVisuals.tsx';
 
 interface ChapterWorkspaceProps {
   chapterSlug: string;
@@ -37,6 +38,7 @@ interface ChapterWorkspaceProps {
     chapterTitle: string;
     chapterSummary: string;
   }) => void;
+  onRecordMistake?: (topic: string) => void;
 }
 
 const STEP_LABELS = [
@@ -66,6 +68,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
   onAccountUpdated,
   onBack,
   onOpenTutor,
+  onRecordMistake,
 }) => {
   const chapter: ChapterData =
     COMPLETE_CHAPTERS.find((c) => c.slug === chapterSlug) || COMPLETE_CHAPTERS[0];
@@ -79,6 +82,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
   const [textAnswers, setTextAnswers] = useState<Record<string, string>>({});
   const [orderAnswers, setOrderAnswers] = useState<Record<string, string[]>>({});
   const [matchAnswers, setMatchAnswers] = useState<Record<string, Record<string, string>>>({});
+  const [hotspotAnswers, setHotspotAnswers] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [results, setResults] = useState<Record<string, boolean>>({});
   const [hintsShown, setHintsShown] = useState<Record<string, boolean>>({});
@@ -101,7 +105,11 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
     // Initialize shuffled order items for drag_drop exercises
     const initOrders: Record<string, string[]> = {};
     for (const ex of chapter.exercises) {
-      if (ex.questionType === 'drag_drop' && ex.orderedItems && ex.orderedItems.length > 1) {
+      if (
+        (ex.questionType === 'drag_drop' || ex.questionType === 'ranking') &&
+        ex.orderedItems &&
+        ex.orderedItems.length > 1
+      ) {
         initOrders[ex.id] = [...ex.orderedItems].reverse();
       }
     }
@@ -124,7 +132,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
       const expected = (ex.expectedText || ex.options[ex.correctIndex] || '').trim().toLowerCase();
       return val === expected || val === expected.replace(' cm', '').trim();
     }
-    if (qType === 'drag_drop' && ex.orderedItems) {
+    if ((qType === 'drag_drop' || qType === 'ranking') && ex.orderedItems) {
       const current = orderAnswers[ex.id] || [];
       return (
         current.length === ex.orderedItems.length &&
@@ -136,6 +144,11 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
       if (Object.keys(map).length < ex.matchingPairs.length) return null;
       return ex.matchingPairs.every((p) => map[p.left] === p.right);
     }
+    if (qType === 'interactive_image') {
+      const spot = hotspotAnswers[ex.id];
+      if (!spot) return null;
+      return spot === ex.correctHotspotId;
+    }
     const sel = answers[ex.id];
     if (sel === undefined) return null;
     return sel === ex.correctIndex;
@@ -146,6 +159,10 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
     if (isCorrect === null) return;
     setChecked((prev) => ({ ...prev, [ex.id]: true }));
     setResults((prev) => ({ ...prev, [ex.id]: isCorrect }));
+    if (!isCorrect) {
+      const comp = chapter.competencies.find((c) => c.code === ex.competencyCode);
+      onRecordMistake?.(comp?.title || chapter.title);
+    }
 
     if (isAuthenticated) {
       const comp =
@@ -235,11 +252,14 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
       mcq: 'QCM',
       true_false: 'Vrai ou Faux',
       drag_drop: 'Ordre logique (Glisser / Déplacer)',
+      ranking: 'Classement',
       matching: 'Association',
       fill_blank: 'Texte à trous',
       short_answer: 'Réponse courte',
       math_problem: 'Problème mathématique',
       reading_comp: 'Compréhension de texte',
+      audio: 'Exercice audio',
+      interactive_image: 'Image interactive',
     };
 
     return (
@@ -249,7 +269,7 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
       >
         <div className="flex items-center justify-between gap-2 text-xs text-[#1E1B3A]/65">
           <span>
-            {typeLabel[qType]} · {ex.competencyCode} · Niveau {ex.difficulty}
+            {typeLabel[qType] || 'Exercice'} · {ex.competencyCode} · Niveau {ex.difficulty}
           </span>
           <button
             onClick={() => setHintsShown((prev) => ({ ...prev, [ex.id]: !prev[ex.id] }))}
@@ -265,11 +285,15 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
           </div>
         )}
 
+        {qType === 'audio' && ex.audioText && (
+          <AudioPromptPlayer text={ex.audioText} lang={ex.audioLang} />
+        )}
+
         <p className="font-bold text-[#1E1B3A] text-base">{ex.prompt}</p>
 
         {hintsShown[ex.id] && (
           <div className="p-3.5 rounded-xl bg-[#FFB84D]/20 border border-[#FFB84D]/50 text-xs text-[#1E1B3A]">
-            <strong>Indice SAVI :</strong> {ex.hint}
+            <strong>Indice SAVIA :</strong> {ex.hint}
           </div>
         )}
 
@@ -286,8 +310,8 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
           </div>
         )}
 
-        {/* TYPE: DRAG & DROP / ORDERING */}
-        {qType === 'drag_drop' && ex.orderedItems && (
+        {/* TYPE: DRAG & DROP / RANKING */}
+        {(qType === 'drag_drop' || qType === 'ranking') && ex.orderedItems && (
           <div className="space-y-2">
             {(orderAnswers[ex.id] || []).map((item, idx) => (
               <div
@@ -353,8 +377,22 @@ export const ChapterWorkspace: React.FC<ChapterWorkspaceProps> = ({
           </div>
         )}
 
-        {/* TYPE: MCQ / TRUE_FALSE / READING_COMP */}
-        {(qType === 'mcq' || qType === 'true_false' || qType === 'reading_comp') && (
+        {/* TYPE: INTERACTIVE IMAGE */}
+        {qType === 'interactive_image' && ex.interactiveHotspots && (
+          <InteractiveSceneBoard
+            scene={ex.interactiveScene}
+            hotspots={ex.interactiveHotspots}
+            selectedHotspotId={hotspotAnswers[ex.id]}
+            onSelectHotspot={(spotId) =>
+              setHotspotAnswers((prev) => ({ ...prev, [ex.id]: spotId }))
+            }
+            checked={isChecked}
+            correctHotspotId={ex.correctHotspotId}
+          />
+        )}
+
+        {/* TYPE: MCQ / TRUE_FALSE / READING_COMP / AUDIO */}
+        {(qType === 'mcq' || qType === 'true_false' || qType === 'reading_comp' || qType === 'audio') && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {ex.options.map((opt, idx) => {
               const isSel = answers[ex.id] === idx;

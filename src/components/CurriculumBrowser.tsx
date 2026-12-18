@@ -19,6 +19,7 @@ import {
 import { getAefeLevelTree } from '../data/aefeCurriculumTree.ts';
 import { getTierByGrade, getTierCopy } from '../data/saviaTiers.ts';
 
+import { isPrimaryGrade, type PrimaryGradeCode } from '../data/primaryKidsCatalog.ts';
 import type { CompanionGender } from '../types/savia.ts';
 import { ProgrammeCP } from './ProgrammeCP.tsx';
 import { SaviaMascot } from './SaviaBrand.tsx';
@@ -30,6 +31,8 @@ interface CurriculumBrowserProps {
   onOpenGeneratorWithContext: (gradeCode: string, subjectCode: string) => void;
   onOpenTutorWithContext: (gradeCode: string, cycle: CycleId, subjectName: string, title: string) => void;
   onOpenExams?: () => void;
+  onOpenCampus?: (gradeCode: string) => void;
+  onRecordMistake?: (topic: string) => void;
   companionGender?: CompanionGender;
   onChangeCompanionGender?: (gender: CompanionGender) => void;
 }
@@ -41,6 +44,8 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
   onOpenGeneratorWithContext,
   onOpenTutorWithContext,
   onOpenExams,
+  onOpenCampus,
+  onRecordMistake,
   companionGender = 'girl',
   onChangeCompanionGender,
 }) => {
@@ -111,7 +116,7 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
         <div>
           <p className="text-xs font-bold text-[#6256D9] mb-1.5">
-            {cycleLabel} · Programme officiel AEFE / Éducation nationale (Tunisie)
+            {cycleLabel} · Référentiel aligné programme français AEFE (Tunisie)
           </p>
           <h1 className="font-display font-bold text-3xl text-[#1E1B3A]">
             Parcours {gradeInfo.code} — {gradeInfo.label}
@@ -198,6 +203,27 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
         </div>
       </div>
 
+      {!isPrimaryGrade(gradeInfo.code) && onOpenCampus && (
+        <div className="mb-6 p-4 rounded-2xl bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-indigo-300">
+              SAVIA Campus · Espace dédié {gradeInfo.cycle === 'lycee' ? 'Lycée' : 'Collège'} ({gradeInfo.code})
+            </p>
+            <p className="text-sm font-bold">
+              Ouvrez l’interface Campus pour accéder aux 8 outils par matière, annales Brevet/Bac et orientation
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenCampus(gradeInfo.code)}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          >
+            <span>Ouvrir SAVIA Campus ({gradeInfo.code})</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* TIER COMPANION & GAMIFICATION BANNER */}
       <div className="mb-8 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-7">
@@ -244,13 +270,18 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
         </div>
       </div>
 
-      {/* PROGRAMME CP INTERACTIF LORSQUE CP EST SÉLECTIONNÉ */}
-      {gradeInfo.code === 'CP' && (
+      {/* SAVIA KIDS V2 INTERACTIVE HUB POUR TOUT LE PRIMAIRE (CP à CM2) */}
+      {isPrimaryGrade(gradeInfo.code) && (
         <div className="mb-10">
           <ProgrammeCP
             embedded
+            gradeCode={gradeInfo.code as PrimaryGradeCode}
             companionGender={companionGender}
             onChangeCompanionGender={onChangeCompanionGender}
+            onRecordMistake={onRecordMistake}
+            onOpenTutorWithContext={(gCode, subjName, title) =>
+              onOpenTutorWithContext(gCode, 'primaire', subjName, title)
+            }
           />
         </div>
       )}

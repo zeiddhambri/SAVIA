@@ -6,6 +6,8 @@ export interface TranslationDict {
   navHome: string;
   navPaths: string;
   navSubjects: string;
+  navChallenges: string;
+  navParents: string;
   navHowItWorks: string;
   navPricing: string;
   navLogin: string;
@@ -52,8 +54,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     dir: 'ltr',
     brandTagline: 'Chaque jour, un pas vers la réussite.',
     navHome: 'Accueil',
-    navPaths: 'Parcours',
+    navPaths: 'Mon parcours',
     navSubjects: 'Matières',
+    navChallenges: 'Défis',
+    navParents: 'Parents',
     navHowItWorks: 'Fonctionnement',
     navPricing: 'Tarifs',
     navLogin: 'Connexion',
@@ -105,8 +109,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     dir: 'ltr',
     brandTagline: 'Every day, a step toward success.',
     navHome: 'Home',
-    navPaths: 'Learning Paths',
+    navPaths: 'My Path',
     navSubjects: 'Subjects',
+    navChallenges: 'Challenges',
+    navParents: 'Parents',
     navHowItWorks: 'How it works',
     navPricing: 'Pricing',
     navLogin: 'Log in',
@@ -158,8 +164,10 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     dir: 'rtl',
     brandTagline: 'كل يوم، خطوة نحو النجاح.',
     navHome: 'الرئيسية',
-    navPaths: 'المسارات',
+    navPaths: 'مساري',
     navSubjects: 'المواد',
+    navChallenges: 'التحديات',
+    navParents: 'الأولياء',
     navHowItWorks: 'كيف تعمل المنصة',
     navPricing: 'الأسعار',
     navLogin: 'تسجيل الدخول',

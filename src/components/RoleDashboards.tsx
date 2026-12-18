@@ -6,24 +6,22 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardCheck,
-  Download,
   FilePlus2,
   Flame,
   Home,
-  Plus,
-  Shield,
   Sparkles,
   Star,
-  Trash2,
   Trophy,
   User,
-  Users,
 } from 'lucide-react';
 import { COMPLETE_CHAPTERS, GRADES, SUBJECTS } from '../data/curriculumCatalog.ts';
 import { getTierByGrade, getTierCopy } from '../data/saviaTiers.ts';
 import type { AccountBundle, CompanionGender } from '../types/savia.ts';
 import { authFetch } from '../lib/firebase.ts';
 import { SaviaLogo, SaviaMascot, SaviIllustration } from './SaviaBrand.tsx';
+import { AdminPedagogyStudio } from './AdminPedagogyStudio.tsx';
+import { ParentProDashboard } from './ParentProDashboard.tsx';
+import { TeacherProDashboard } from './TeacherProDashboard.tsx';
 
 interface RoleDashboardsProps {
   mode: 'student' | 'parent' | 'teacher' | 'content_manager' | 'admin';
@@ -34,6 +32,7 @@ interface RoleDashboardsProps {
   onOpenChapter: (slug: string) => void;
   onOpenTutor: () => void;
   onSignedOutAfterDelete: () => void;
+  onOpenCampus?: (gradeCode?: string) => void;
   companionGender?: CompanionGender;
   onChangeCompanionGender?: (gender: CompanionGender) => void;
 }
@@ -47,6 +46,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
   onOpenChapter,
   onOpenTutor,
   onSignedOutAfterDelete,
+  onOpenCampus,
   companionGender = 'girl',
   onChangeCompanionGender,
 }) => {
@@ -56,18 +56,8 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
     'overview' | 'courses' | 'exercises' | 'assessments' | 'progress' | 'achievements' | 'profile'
   >('overview');
 
-  // Parent child form
-  const [childName, setChildName] = useState('');
-  const [childGrade, setChildGrade] = useState('CM2');
-  const [childSchool, setChildSchool] = useState('École Robert Desnos — El Menzah');
-
-  // Teacher forms
-  const [className, setClassName] = useState('');
-  const [classGrade, setClassGrade] = useState('4e');
-  const [assignClassId, setAssignClassId] = useState<number>(0);
-  const [assignChapter, setAssignChapter] = useState(COMPLETE_CHAPTERS[0].slug);
-  const [assignTitle, setAssignTitle] = useState('');
-  const [assignDue, setAssignDue] = useState('2026-12-24');
+  // Student family code linking
+  const [familyLinkCode, setFamilyLinkCode] = useState('');
 
   // Content Manager / Teacher Lesson Creation form
   const [newChapGrade, setNewChapGrade] = useState('4e');
@@ -99,12 +89,6 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
         .catch(() => setErrorMsg('Impossible de charger les données de gestion.'));
     }
   }, [mode, isAuthenticated]);
-
-  useEffect(() => {
-    if (account?.teacherClasses && account.teacherClasses.length > 0 && assignClassId === 0) {
-      setAssignClassId(account.teacherClasses[0].id);
-    }
-  }, [account?.teacherClasses, assignClassId]);
 
   if (!isAuthenticated || !account) {
     const roleNames: Record<string, string> = {
@@ -178,67 +162,21 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
     }
   };
 
-  const handleAddChild = async (e: React.FormEvent) => {
+  const handleLinkFamilyCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!childName.trim()) return;
-    const res = await authFetch('/api/parents/children', {
+    if (!familyLinkCode.trim()) return;
+    setErrorMsg('');
+    const res = await authFetch('/api/pro/student/link-family', {
       method: 'POST',
-      body: JSON.stringify({ childName, gradeCode: childGrade, schoolName: childSchool }),
+      body: JSON.stringify({ familyLinkCode: familyLinkCode.trim() }),
     });
     const data = await res.json();
     if (res.ok) {
-      onAccountUpdated(data);
-      setChildName('');
-      setStatusMsg('Profil enfant ajouté.');
-    } else setErrorMsg(data.error || 'Erreur.');
-  };
-
-  const handleToggleChildTutor = async (childId: number, nextVal: boolean) => {
-    const res = await authFetch(`/api/parents/children/${childId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ tutorAllowed: nextVal }),
-    });
-    const data = await res.json();
-    if (res.ok) onAccountUpdated(data);
-  };
-
-  const handleDeleteAccount = async () => {
-    const res = await authFetch('/api/account/me', { method: 'DELETE' });
-    if (res.ok) onSignedOutAfterDelete();
-  };
-
-  const handleCreateClass = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!className.trim()) return;
-    const res = await authFetch('/api/teachers/classes', {
-      method: 'POST',
-      body: JSON.stringify({ name: className, gradeCode: classGrade }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      onAccountUpdated(data);
-      setClassName('');
-      setStatusMsg('Classe créée.');
-    }
-  };
-
-  const handleCreateAssignment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!assignTitle.trim() || !assignClassId) return;
-    const res = await authFetch('/api/teachers/assignments', {
-      method: 'POST',
-      body: JSON.stringify({
-        classId: assignClassId,
-        chapterSlug: assignChapter,
-        title: assignTitle,
-        dueDate: assignDue,
-      }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      onAccountUpdated(data);
-      setAssignTitle('');
-      setStatusMsg('Devoir assigné.');
+      if (data.bundle) onAccountUpdated(data.bundle);
+      setFamilyLinkCode('');
+      setStatusMsg(`Compte rattaché au dossier familial de ${data.linkedChildName}.`);
+    } else {
+      setErrorMsg(data.error || 'Code famille invalide.');
     }
   };
 
@@ -279,45 +217,47 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
     }
   };
 
-  const handleExportTeacherReport = () => {
-    const rows = [
-      ['Classe', 'Niveau', 'Code Invitation', 'Devoirs assignés'],
-      ...account.teacherClasses.map((cl) => [
-        cl.name,
-        cl.gradeCode,
-        cl.inviteCode,
-        String(account.assignments.filter((a) => a.classId === cl.id).length),
-      ]),
-    ];
-    const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'savia-rapport-classes.csv';
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const studentNavItems = [
-    { id: 'overview', label: 'Accueil', Icon: Home },
-    { id: 'courses', label: 'Mes cours', Icon: BookOpen },
-    { id: 'exercises', label: 'Mes exercices', Icon: CheckCircle2 },
-    { id: 'assessments', label: 'Mes évaluations', Icon: ClipboardCheck },
-    { id: 'progress', label: 'Mes progrès', Icon: BarChart3 },
-    { id: 'achievements', label: 'Mes badges', Icon: Award },
-    { id: 'profile', label: 'Mon profil', Icon: User },
-  ] as const;
-
-  // Ring geometry for circular progress chart
-  const ringRadius = 42;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - masteryAvg / 100);
-
   const unlockedBadgesCount =
     1 +
     ((sp?.streakDays ?? 1) >= 3 ? 1 : 0) +
     (account.progress.some((p) => p.status === 'mastered') ? 1 : 0);
+
+  const ringRadius = 40;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - Math.min(100, Math.max(0, masteryAvg)) / 100);
+
+  const studentNavItems: Array<{
+    id: 'overview' | 'courses' | 'exercises' | 'assessments' | 'progress' | 'achievements' | 'profile';
+    label: string;
+    Icon: React.FC<{ className?: string }>;
+  }> = [
+    { id: 'overview', label: 'Tableau de bord', Icon: Home },
+    { id: 'courses', label: 'Mes cours', Icon: BookOpen },
+    { id: 'exercises', label: 'Exercices', Icon: ClipboardCheck },
+    { id: 'assessments', label: 'Évaluations', Icon: Award },
+    { id: 'progress', label: 'Progression', Icon: BarChart3 },
+    { id: 'achievements', label: 'Badges', Icon: Trophy },
+    { id: 'profile', label: 'Mon profil', Icon: User },
+  ];
+
+  if (mode === 'parent') {
+    return (
+      <ParentProDashboard
+        account={account}
+        onAccountUpdated={onAccountUpdated}
+        onSignedOutAfterDelete={onSignedOutAfterDelete}
+      />
+    );
+  }
+
+  if (mode === 'teacher') {
+    return (
+      <TeacherProDashboard
+        account={account}
+        onAccountUpdated={onAccountUpdated}
+      />
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
@@ -461,6 +401,27 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 </div>
               </div>
             </div>
+
+            {(currentCycle === 'college' || currentCycle === 'lycee') && onOpenCampus && (
+              <div className="p-4 rounded-2xl bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-indigo-300">
+                    Nouveau · Interface dédiée Collège &amp; Lycée ({currentGrade})
+                  </p>
+                  <p className="text-sm font-bold">
+                    Accédez à SAVIA Campus : cours, annales, simulations Brevet/Bac et orientation
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenCampus(currentGrade)}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Ouvrir SAVIA Campus</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {(studentSection === 'overview' || studentSection === 'progress') && (
               <>
@@ -751,6 +712,26 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                       <option value={240}>240 min / semaine</option>
                     </select>
                   </div>
+
+                  <form onSubmit={handleLinkFamilyCode} className="pt-3 border-t border-[#6256D9]/15 space-y-2">
+                    <label className="block text-xs font-bold text-[#1E1B3A]">
+                      Rattacher mon compte à mon parent (Code famille FAM-...)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={familyLinkCode}
+                        onChange={(e) => setFamilyLinkCode(e.target.value)}
+                        placeholder="Code transmis par ton parent"
+                        className="flex-1 px-3 py-2 rounded-xl border border-[#6256D9]/25 bg-[#F5F3EC] text-xs font-mono-num"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-xl bg-[#6256D9] text-white text-xs font-bold cursor-pointer"
+                      >
+                        Lier
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
             )}
@@ -758,245 +739,7 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
         </div>
       )}
 
-      {/* 2. PARENT DASHBOARD */}
-      {mode === 'parent' && (
-        <div className="space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold text-[#6256D9] mb-1">SAVIA Parents</p>
-              <h1 className="font-display font-bold text-3xl text-[#1E1B3A]">
-                Suivi familial & contrôle parental
-              </h1>
-            </div>
-            <button
-              onClick={handleDeleteAccount}
-              className="px-4 py-2 rounded-full border border-[#FF7185]/60 text-xs font-bold text-[#1E1B3A] hover:bg-[#FF7185]/15 inline-flex items-center gap-1.5 self-start cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-[#FF7185]" /> Supprimer mes données (RGPD)
-            </button>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <form
-              onSubmit={handleAddChild}
-              className="lg:col-span-4 p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4 self-start"
-            >
-              <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Lier un enfant</h2>
-              <input
-                value={childName}
-                onChange={(e) => setChildName(e.target.value)}
-                placeholder="Prénom de l’enfant"
-                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-              />
-              <select
-                value={childGrade}
-                onChange={(e) => setChildGrade(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-              >
-                {GRADES.map((g) => (
-                  <option key={g.code} value={g.code}>{g.code}</option>
-                ))}
-              </select>
-              <input
-                value={childSchool}
-                onChange={(e) => setChildSchool(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-full bg-[#6256D9] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Enregistrer cet enfant
-              </button>
-            </form>
-
-            <div className="lg:col-span-8 space-y-4">
-              {account.children.map((ch) => (
-                <div
-                  key={ch.id}
-                  className="p-5 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-[#6256D9]">
-                      {ch.gradeCode} · {ch.schoolName}
-                    </p>
-                    <h3 className="font-display font-bold text-lg text-[#1E1B3A]">{ch.childName}</h3>
-                    <p className="text-xs text-[#1E1B3A]/70 font-mono-num mt-1">
-                      Temps hebdo : {ch.weeklyMinutes} min · Moyenne : {ch.averageScore}%
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleToggleChildTutor(ch.id, !ch.tutorAllowed)}
-                    className={`px-4 py-2 rounded-full text-xs font-bold border cursor-pointer ${
-                      ch.tutorAllowed
-                        ? 'bg-[#46C7A5]/20 border-[#46C7A5] text-[#1E1B3A]'
-                        : 'bg-white border-[#1E1B3A]/20 text-[#1E1B3A]/70'
-                    }`}
-                  >
-                    Assistant IA : {ch.tutorAllowed ? 'Autorisé' : 'Désactivé'}
-                  </button>
-                </div>
-              ))}
-
-              <div className="p-5 rounded-[24px] bg-white border border-[#6256D9]/15 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <Shield className="w-5 h-5 text-[#46C7A5]" />
-                  <div>
-                    <p className="text-sm font-bold text-[#1E1B3A]">Consentement parental vérifié</p>
-                    <p className="text-xs text-[#1E1B3A]/70">Protection des mineurs (Tunisie & RGPD).</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() =>
-                    handleProfileUpdate({
-                      parentalConsentVerified: !account.user.parentalConsentVerified,
-                    })
-                  }
-                  className="px-4 py-2 rounded-full bg-[#6256D9] text-white text-xs font-bold cursor-pointer"
-                >
-                  {account.user.parentalConsentVerified ? 'Confirmé' : 'Valider'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. TEACHER DASHBOARD */}
-      {mode === 'teacher' && (
-        <div className="space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold text-[#6256D9] mb-1">SAVIA Enseignants</p>
-              <h1 className="font-display font-bold text-3xl text-[#1E1B3A]">
-                Classes, devoirs & création de leçons
-              </h1>
-            </div>
-            <button
-              onClick={handleExportTeacherReport}
-              className="px-4 py-2 rounded-full border border-[#1E1B3A]/20 text-xs font-bold text-[#1E1B3A] inline-flex items-center gap-1.5 self-start cursor-pointer"
-            >
-              <Download className="w-4 h-4" /> Rapport CSV
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-5 space-y-6">
-              <form
-                onSubmit={handleCreateClass}
-                className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4"
-              >
-                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Créer une classe</h2>
-                <input
-                  value={className}
-                  onChange={(e) => setClassName(e.target.value)}
-                  placeholder="Ex. 4e B — Mathématiques"
-                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-                />
-                <select
-                  value={classGrade}
-                  onChange={(e) => setClassGrade(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-                >
-                  {GRADES.map((g) => (
-                    <option key={g.code} value={g.code}>{g.code}</option>
-                  ))}
-                </select>
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-full bg-[#6256D9] text-white text-xs font-bold cursor-pointer"
-                >
-                  Créer la classe
-                </button>
-              </form>
-
-              <form
-                onSubmit={handleCreateAssignment}
-                className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-4"
-              >
-                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Assigner un devoir</h2>
-                <select
-                  value={assignClassId}
-                  onChange={(e) => setAssignClassId(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-                >
-                  {account.teacherClasses.length === 0 ? (
-                    <option value={0}>Créez d’abord une classe</option>
-                  ) : (
-                    account.teacherClasses.map((cl) => (
-                      <option key={cl.id} value={cl.id}>
-                        {cl.name} ({cl.gradeCode})
-                      </option>
-                    ))
-                  )}
-                </select>
-                <select
-                  value={assignChapter}
-                  onChange={(e) => setAssignChapter(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-                >
-                  {COMPLETE_CHAPTERS.map((ch) => (
-                    <option key={ch.slug} value={ch.slug}>
-                      {ch.gradeCode} — {ch.title}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  value={assignTitle}
-                  onChange={(e) => setAssignTitle(e.target.value)}
-                  placeholder="Titre du devoir"
-                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-                />
-                <input
-                  type="date"
-                  value={assignDue}
-                  onChange={(e) => setAssignDue(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-[#F5F3EC] text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={account.teacherClasses.length === 0}
-                  className="w-full py-2.5 rounded-full bg-[#46C7A5] text-[#1E1B3A] text-xs font-bold disabled:opacity-40 cursor-pointer"
-                >
-                  Assigner aux élèves
-                </button>
-              </form>
-            </div>
-
-            <div className="lg:col-span-7 space-y-6">
-              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-3">
-                <h2 className="font-display font-bold text-lg text-[#1E1B3A] inline-flex items-center gap-2">
-                  <Users className="w-5 h-5 text-[#6256D9]" /> Mes classes
-                </h2>
-                {account.teacherClasses.map((cl) => (
-                  <div
-                    key={cl.id}
-                    className="p-4 rounded-xl bg-[#F5F3EC] border border-[#6256D9]/15 flex items-center justify-between"
-                  >
-                    <div>
-                      <p className="font-bold text-sm text-[#1E1B3A]">{cl.name}</p>
-                      <p className="text-xs text-[#1E1B3A]/65">Niveau {cl.gradeCode}</p>
-                    </div>
-                    <span className="font-mono-num text-xs font-bold text-[#6256D9]">
-                      Code : {cl.inviteCode}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm space-y-3">
-                <h2 className="font-display font-bold text-lg text-[#1E1B3A]">Devoirs assignés</h2>
-                {account.assignments.map((a) => (
-                  <div key={a.id} className="p-3.5 rounded-xl bg-[#F5F3EC] flex justify-between text-xs">
-                    <span className="font-bold text-[#1E1B3A]">{a.title}</span>
-                    <span className="font-mono-num text-[#1E1B3A]/70">{a.dueDate}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 4. CONTENT MANAGER & 5. ADMINISTRATOR */}
       {(mode === 'content_manager' || mode === 'admin') && (
@@ -1013,6 +756,12 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 : 'Back-office Administrateur'}
             </h1>
           </div>
+
+          <AdminPedagogyStudio
+            mode={mode}
+            account={account}
+            onAccountUpdated={onAccountUpdated}
+          />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <form

@@ -6,7 +6,9 @@ import {
   Calculator,
   Compass,
   Globe2,
+  HeartHandshake,
   Languages,
+  Palette,
   TrendingUp,
 } from 'lucide-react';
 import { COMPLETE_CHAPTERS, SUBJECTS } from '../data/curriculumCatalog.ts';
@@ -23,6 +25,8 @@ const SUBJECT_ICONS: Record<string, React.FC<{ className?: string }>> = {
   sciences: Atom,
   langues: Languages,
   questionner: Compass,
+  emc: HeartHandshake,
+  arts: Palette,
   techno: Atom,
   ses: TrendingUp,
   'spe-maths': Calculator,
@@ -57,11 +61,11 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
           return (
             <article
               key={sub.code}
-              className="p-6 rounded-2xl bg-white border border-[#6256D9]/15 shadow-sm flex flex-col justify-between"
+              className="p-6 rounded-3xl bg-white border border-[#6256D9]/15 shadow-sm flex flex-col justify-between"
             >
               <div>
                 <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-white mb-4"
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center text-white mb-4"
                   style={{ backgroundColor: sub.accentColor }}
                 >
                   <Icon className="w-5 h-5" />
@@ -73,32 +77,31 @@ export const SubjectsPage: React.FC<SubjectsPageProps> = ({
                 <p className="text-sm text-[#1E1B3A]/75 leading-relaxed mb-5">
                   {sub.isSpecialty
                     ? 'Enseignement de spécialité du cycle terminal avec préparation méthodique au Baccalauréat.'
-                    : 'Leçons progressives, exercices interactifs corrigés et révisions guidées.'}
+                    : 'Leçons progressives, exercices interactifs multi-formats et révisions guidées.'}
                 </p>
               </div>
 
               <div className="pt-4 border-t border-[#1E1B3A]/10 flex items-center justify-between gap-2">
-                {matchingChapter ? (
+                <button
+                  onClick={() =>
+                    onOpenCurriculumWithSubject(
+                      sub.cycles.includes('primaire')
+                        ? 'CP'
+                        : sub.cycles.includes('college')
+                          ? '4e'
+                          : 'Terminale',
+                    )
+                  }
+                  className="text-xs font-bold text-[#6256D9] hover:text-[#1E1B3A] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  Explorer le parcours <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                {matchingChapter && (
                   <button
                     onClick={() => onOpenChapter(matchingChapter.slug)}
-                    className="text-xs font-bold text-[#6256D9] hover:text-[#1E1B3A] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="text-xs font-bold text-[#46C7A5] hover:text-[#1E1B3A] cursor-pointer"
                   >
-                    Ouvrir un chapitre complet <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={() =>
-                      onOpenCurriculumWithSubject(
-                        sub.cycles.includes('primaire')
-                          ? 'CM2'
-                          : sub.cycles.includes('college')
-                            ? '4e'
-                            : 'Terminale',
-                      )
-                    }
-                    className="text-xs font-bold text-[#6256D9] hover:text-[#1E1B3A] inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    Explorer le parcours <ArrowRight className="w-3.5 h-3.5" />
+                    Chapitre 17 étapes
                   </button>
                 )}
               </div>

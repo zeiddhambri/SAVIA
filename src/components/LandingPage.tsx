@@ -83,31 +83,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       img: '/src/assets/images/savia_kids_world_1797533873986.jpg',
       alt: 'Les explorateurs — SAVIA Primaire CP à CM2',
       desc: 'Jeux visuels, lecture accompagnée et premiers défis ludiques avec SAVI.',
-      onClick: () => onOpenChapter('cm2-maths-fractions'),
+      onClick: () => {
+        onSelectGrade('CP');
+        onNavigate('programme-cp');
+      },
     },
     {
       title: 'Les aventuriers',
       grades: '6e à 3e',
-      cta: 'Je progresse !',
+      cta: 'Accéder à SAVIA Campus',
       bg: 'bg-[#E8F9F3]',
       border: 'border-[#46C7A5]/50 hover:border-[#46C7A5]',
       btnBg: 'bg-[#46C7A5] hover:bg-[#38b594] text-white',
       img: '/src/assets/images/savia_college_lab_1797533875295.jpg',
-      alt: 'Les aventuriers — SAVIA Collège 6e à 3e',
-      desc: 'Géométrie dynamique, argumentation, laboratoires et préparation du Brevet.',
-      onClick: () => onOpenChapter('4e-maths-pythagore'),
+      alt: 'Les aventuriers — SAVIA Campus Collège 6e à 3e',
+      desc: 'Interface Collège moderne : fiches, exercices corrigés, Brevet (DNB) et orientation.',
+      onClick: () => {
+        onSelectGrade('4e');
+        onNavigate('campus');
+      },
     },
     {
       title: 'Les conquérants',
       grades: 'Seconde à Terminale',
-      cta: 'Je réussis !',
+      cta: 'Ouvrir SAVIA Campus Lycée',
       bg: 'bg-[#EFEBFD]',
       border: 'border-[#6256D9]/40 hover:border-[#6256D9]',
       btnBg: 'bg-[#6256D9] hover:bg-[#5146c4] text-white',
       img: '/src/assets/images/savia_lycee_prep_1797533876584.jpg',
-      alt: 'Les conquérants — SAVIA Lycée Seconde à Terminale',
-      desc: 'Interface épurée orientée objectifs, spécialités, EAF et Baccalauréat.',
-      onClick: () => onOpenChapter('term-spe-maths-derivation'),
+      alt: 'Les conquérants — SAVIA Campus Lycée Seconde à Terminale',
+      desc: 'Interface épurée orientée objectifs, spécialités, EAF, Baccalauréat et Grand Oral.',
+      onClick: () => {
+        onSelectGrade('Terminale');
+        onNavigate('campus');
+      },
     },
   ];
 
@@ -454,7 +463,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 key={range}
                 onClick={() => {
                   onSelectGrade(targetGrade);
-                  onNavigate(targetGrade === 'CP' ? 'programme-cp' : 'curriculum');
+                  onNavigate(
+                    targetGrade === 'CP' || targetGrade === 'CM2' ? 'programme-cp' : 'campus',
+                  );
                 }}
                 className={`group relative text-left p-6 rounded-[28px] border-2 ${bg} ${border} shadow-sm transition-transform duration-200 hover:-translate-y-1 flex flex-col justify-between cursor-pointer`}
               >
@@ -912,8 +923,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        onSelectGrade(targetGrade);
-                        onNavigate(targetGrade === 'CP' ? 'programme-cp' : 'curriculum');
+                        const normalized =
+                          targetGrade === '2nde'
+                            ? 'Seconde'
+                            : targetGrade === '1re'
+                              ? 'Première'
+                              : targetGrade;
+                        onSelectGrade(normalized);
+                        onNavigate(
+                          normalized === 'CP' || normalized === 'CM1' || normalized === 'CM2'
+                            ? 'programme-cp'
+                            : 'campus',
+                        );
                       }}
                       className="w-full py-2.5 px-4 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >

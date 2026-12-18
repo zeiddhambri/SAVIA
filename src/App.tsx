@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { Globe, Menu, Sparkles, X } from 'lucide-react';
+import { Globe, Menu, Shield, Sparkles, X } from 'lucide-react';
 import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase.ts';
 import { GRADES, type CycleId } from './data/curriculumCatalog.ts';
+import { isPrimaryGrade, type PrimaryGradeCode } from './data/primaryKidsCatalog.ts';
+import { isCampusGrade } from './data/campusCatalog.ts';
 import { TRANSLATIONS, type Locale } from './i18n/translations.ts';
 import type { AccountBundle, AppView, CompanionGender, TutorContext, UserRole } from './types/savia.ts';
 import { SaviaLogo } from './components/SaviaBrand.tsx';
@@ -18,6 +20,7 @@ import { PricingAndPrivacyView } from './components/PricingAndPrivacyView.tsx';
 import { AuthView } from './components/AuthView.tsx';
 import { AiTutorDrawer } from './components/AiTutorDrawer.tsx';
 import { ProgrammeCP } from './components/ProgrammeCP.tsx';
+import { CampusWorkspace } from './components/CampusWorkspace.tsx';
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>('fr');
@@ -55,6 +58,8 @@ export default function App() {
   const [authError, setAuthError] = useState<string>('');
 
   const [tutorOpen, setTutorOpen] = useState(false);
+  const [recurringMistakes, setRecurringMistakes] = useState<string[]>([]);
+  const [kidsGrade, setKidsGrade] = useState<PrimaryGradeCode>('CP');
   const [tutorContext, setTutorContext] = useState<TutorContext>({
     gradeCode: '4e',
     cycle: 'college',
@@ -62,6 +67,12 @@ export default function App() {
     chapterTitle: 'Théorème de Pythagore et triangle rectangle',
     chapterSummary: 'Calcul de l’hypoténuse et réciproque dans un triangle rectangle.',
   });
+
+  const recordMistake = (topic: string) => {
+    setRecurringMistakes((prev) =>
+      [topic, ...prev.filter((t) => t !== topic)].slice(0, 5),
+    );
+  };
 
   useEffect(() => {
     document.documentElement.dir = t.dir;
@@ -121,7 +132,11 @@ export default function App() {
           setAccount(bundle);
           setSelectedGrade(selectedGradeCode);
         }
-        navigateTo(selectedRole);
+        if (selectedRole === 'student' && isCampusGrade(selectedGradeCode)) {
+          navigateTo('campus');
+        } else {
+          navigateTo(selectedRole);
+        }
       }
     } catch {
       setAuthError('Connexion annulée ou bloquée par le navigateur.');
@@ -188,12 +203,30 @@ export default function App() {
               {t.navSubjects}
             </button>
             <button
-              onClick={() => navigateTo('tools')}
+              onClick={() => {
+                if (isPrimaryGrade(selectedGrade)) {
+                  setKidsGrade(selectedGrade as PrimaryGradeCode);
+                }
+                navigateTo('programme-cp');
+              }}
               className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view === 'tools' ? 'text-[#6256D9]' : ''
               }`}
             >
-              Outils
+              SAVIA Kids
+            </button>
+            <button
+              onClick={() => {
+                if (!isCampusGrade(selectedGrade)) {
+                  setSelectedGrade('4e');
+                }
+                navigateTo('campus');
+              }}
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'campus' ? 'text-[#6256D9]' : ''
+              }`}
+            >
+              SAVIA Campus
             </button>
             <button
               onClick={() => navigateTo('exams')}
@@ -213,8 +246,8 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Language toggle + 1 primary CTA */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Language toggle + Parents + 1 primary CTA */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               onClick={() =>
                 setLocale((prev) => (prev === 'fr' ? 'en' : prev === 'en' ? 'ar' : 'fr'))
@@ -224,6 +257,14 @@ export default function App() {
             >
               <Globe className="w-3.5 h-3.5 text-[#6256D9]" />
               {t.langLabel}
+            </button>
+
+            <button
+              onClick={() => navigateTo('parent')}
+              className="hidden lg:inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-[#46C7A5]/45 hover:border-[#46C7A5] text-xs font-bold text-[#1E1B3A] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5 text-[#46C7A5]" />
+              <span>{t.navParents}</span>
             </button>
 
             {isAuthenticated ? (
@@ -259,6 +300,12 @@ export default function App() {
             </button>
             <button onClick={() => navigateTo('subjects')} className="text-left py-1.5">
               {t.navSubjects}
+            </button>
+            <button onClick={() => navigateTo('programme-cp')} className="text-left py-1.5">
+              SAVIA Kids (CP–CM2)
+            </button>
+            <button onClick={() => navigateTo('campus')} className="text-left py-1.5">
+              SAVIA Campus (6e–Terminale)
             </button>
             <button onClick={() => navigateTo('tools')} className="text-left py-1.5">
               Outils interactifs
@@ -351,7 +398,14 @@ export default function App() {
             companionGender={companionGender}
             onChangeCompanionGender={setCompanionGender}
             onGoogleSignIn={handleAuthWithRole}
-            onNavigateDashboard={(r) => navigateTo(r)}
+            onNavigateDashboard={(r, gCode) => {
+              if (gCode) setSelectedGrade(gCode);
+              if (r === 'student' && isCampusGrade(gCode || selectedGrade)) {
+                navigateTo('campus');
+              } else {
+                navigateTo(r);
+              }
+            }}
           />
         )}
 
@@ -359,7 +413,7 @@ export default function App() {
           <SubjectsPage
             onOpenCurriculumWithSubject={(gradeCode) => {
               setSelectedGrade(gradeCode);
-              navigateTo('curriculum');
+              navigateTo(isCampusGrade(gradeCode) ? 'campus' : 'curriculum');
             }}
             onOpenChapter={openChapter}
           />
@@ -367,11 +421,32 @@ export default function App() {
 
         {view === 'programme-cp' && (
           <ProgrammeCP
+            gradeCode={kidsGrade}
+            onChangeGrade={(g) => setKidsGrade(g)}
             companionGender={companionGender}
             onChangeCompanionGender={setCompanionGender}
+            studentDisplayName={account?.user.displayName}
+            locale={locale}
+            onChangeLocale={setLocale}
+            isAuthenticated={isAuthenticated}
+            account={account}
+            onAccountUpdated={setAccount}
             onNavigateHome={() => navigateTo('landing')}
+            onNavigateView={navigateTo}
             onOpenBadges={() => navigateTo('student')}
             onOpenProfile={() => navigateTo('student')}
+            onOpenParents={() => navigateTo('parent')}
+            onRecordMistake={recordMistake}
+            onOpenTutorWithContext={(gCode, subjName, title, summary) => {
+              setTutorContext({
+                gradeCode: gCode,
+                cycle: 'primaire',
+                subjectName: subjName,
+                chapterTitle: title,
+                chapterSummary: summary || `Accompagnement ${gCode} sur ${title}.`,
+              });
+              setTutorOpen(true);
+            }}
           />
         )}
 
@@ -380,9 +455,14 @@ export default function App() {
             selectedGrade={selectedGrade}
             onSelectGrade={setSelectedGrade}
             onOpenChapter={openChapter}
+            onRecordMistake={recordMistake}
             companionGender={companionGender}
             onChangeCompanionGender={setCompanionGender}
             onOpenExams={() => navigateTo('exams')}
+            onOpenCampus={(g) => {
+              setSelectedGrade(g);
+              navigateTo('campus');
+            }}
             onOpenGeneratorWithContext={(grade, subject) => {
               setGeneratorPreset({ grade, subject });
               navigateTo('ai-generator');
@@ -407,6 +487,7 @@ export default function App() {
             account={account}
             onAccountUpdated={setAccount}
             onBack={() => navigateTo('curriculum')}
+            onRecordMistake={recordMistake}
             onOpenTutor={(ctx) => {
               setTutorContext(ctx);
               setTutorOpen(true);
@@ -423,7 +504,27 @@ export default function App() {
           />
         )}
 
-        {view === 'exams' && <ExamPrepView />}
+        {view === 'exams' && (
+          <ExamPrepView
+            onOpenCampusExams={() => {
+              if (!isCampusGrade(selectedGrade)) setSelectedGrade('3e');
+              navigateTo('campus');
+            }}
+          />
+        )}
+
+        {view === 'campus' && (
+          <CampusWorkspace
+            initialGradeCode={isCampusGrade(selectedGrade) ? selectedGrade : '4e'}
+            isAuthenticated={isAuthenticated}
+            onSignIn={() => navigateTo('auth')}
+            onSwitchToKids={() => {
+              setKidsGrade('CP');
+              navigateTo('programme-cp');
+            }}
+            onGradeChanged={(g) => setSelectedGrade(g)}
+          />
+        )}
 
         {(view === 'student' ||
           view === 'parent' ||
@@ -437,6 +538,10 @@ export default function App() {
             onAccountUpdated={setAccount}
             onSignIn={handleSignIn}
             onOpenChapter={openChapter}
+            onOpenCampus={(gradeCode) => {
+              if (gradeCode) setSelectedGrade(gradeCode);
+              navigateTo('campus');
+            }}
             onOpenTutor={() => {
               const gInfo = GRADES.find((g) => g.code === selectedGrade) || GRADES[7];
               setTutorContext({
@@ -465,20 +570,27 @@ export default function App() {
         )}
       </main>
 
-      {/* GLOBAL PERSISTENT AI TUTOR LAUNCHER */}
-      <button
-        onClick={() => setTutorOpen(true)}
-        className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer"
-      >
-        <Sparkles className="w-4 h-4 text-[#FFB84D]" />
-        <span>{companionGender === 'girl' ? 'Savia IA' : 'Savi IA'}</span>
-      </button>
+      {/* GLOBAL PERSISTENT AI TUTOR LAUNCHER (hidden on adult Parent/Teacher & mature Campus workspaces) */}
+      {view !== 'parent' && view !== 'teacher' && view !== 'campus' && (
+        <button
+          onClick={() => setTutorOpen(true)}
+          className="fixed bottom-5 right-5 z-40 px-4 py-2.5 rounded-full bg-[#6256D9] hover:bg-[#5145c7] text-white text-xs font-bold shadow-lg inline-flex items-center gap-2 transition-colors cursor-pointer"
+        >
+          <Sparkles className="w-4 h-4 text-[#FFB84D]" />
+          <span>{companionGender === 'girl' ? 'Savia IA' : 'Savi IA'}</span>
+        </button>
+      )}
 
       <AiTutorDrawer
         isOpen={tutorOpen}
         onClose={() => setTutorOpen(false)}
         context={tutorContext}
         companionGender={companionGender}
+        onChangeCompanionGender={setCompanionGender}
+        recurringMistakes={recurringMistakes}
+        account={account}
+        onAccountUpdated={setAccount}
+        onRecordMistake={recordMistake}
       />
     </div>
   );

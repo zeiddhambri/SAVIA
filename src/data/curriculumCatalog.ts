@@ -39,7 +39,19 @@ export type ExerciseQuestionType =
   | 'fill_blank'
   | 'short_answer'
   | 'math_problem'
-  | 'reading_comp';
+  | 'reading_comp'
+  | 'ranking'
+  | 'audio'
+  | 'interactive_image';
+
+export interface ExerciseHotspot {
+  id: string;
+  label: string;
+  xPercent: number;
+  yPercent: number;
+  shape?: 'circle' | 'square' | 'triangle' | 'leaf' | 'root' | 'flower' | 'clock_hand';
+  color?: string;
+}
 
 export interface ExerciseItem {
   id: string;
@@ -48,6 +60,11 @@ export interface ExerciseItem {
   questionType?: ExerciseQuestionType;
   prompt: string;
   readingPassage?: string;
+  audioText?: string;
+  audioLang?: 'fr-FR' | 'en-US' | 'ar-TN';
+  interactiveScene?: 'shapes' | 'plant' | 'clock' | 'classroom';
+  interactiveHotspots?: ExerciseHotspot[];
+  correctHotspotId?: string;
   options: string[];
   correctIndex: number;
   expectedText?: string;
@@ -114,10 +131,12 @@ export const GRADES: GradeInfo[] = [
 export const SUBJECTS: SubjectInfo[] = [
   { code: 'maths', name: 'Mathématiques', cycles: ['primaire', 'college', 'lycee'], accentColor: '#6256D9' },
   { code: 'francais', name: 'Français & Philosophie', cycles: ['primaire', 'college', 'lycee'], accentColor: '#FF7185' },
-  { code: 'histoire-geo', name: 'Histoire-Géographie & EMC', cycles: ['primaire', 'college', 'lycee'], accentColor: '#FFB84D' },
-  { code: 'sciences', name: 'Sciences, SVT & Physique-Chimie', cycles: ['primaire', 'college', 'lycee'], accentColor: '#46C7A5' },
-  { code: 'langues', name: 'Anglais & Langues vivantes', cycles: ['primaire', 'college', 'lycee'], accentColor: '#6256D9' },
   { code: 'questionner', name: 'Questionner le monde', cycles: ['primaire'], accentColor: '#FFB84D' },
+  { code: 'emc', name: 'Enseignement moral et civique', cycles: ['primaire', 'college'], accentColor: '#46C7A5' },
+  { code: 'langues', name: 'Langues vivantes (Arabe & Anglais)', cycles: ['primaire', 'college', 'lycee'], accentColor: '#6256D9' },
+  { code: 'arts', name: 'Arts et activités complémentaires', cycles: ['primaire'], accentColor: '#FF7185' },
+  { code: 'histoire-geo', name: 'Histoire-Géographie & EMC', cycles: ['college', 'lycee'], accentColor: '#FFB84D' },
+  { code: 'sciences', name: 'Sciences, SVT & Physique-Chimie', cycles: ['college', 'lycee'], accentColor: '#46C7A5' },
   { code: 'techno', name: 'Technologie & SNT', cycles: ['college', 'lycee'], accentColor: '#46C7A5' },
   { code: 'ses', name: 'Sciences Économiques & Sociales', cycles: ['lycee'], accentColor: '#FF7185' },
   { code: 'spe-maths', name: 'Spécialité Mathématiques', cycles: ['lycee'], accentColor: '#6256D9', isSpecialty: true },

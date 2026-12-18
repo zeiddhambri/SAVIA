@@ -26,6 +26,15 @@
     font-family: 'JetBrains Mono', monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  .font-pro,
+  .font-pro h1,
+  .font-pro h2,
+  .font-pro h3,
+  .font-pro h4 {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.015em;
+  }
 }
 
 @keyframes savia-float {

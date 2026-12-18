@@ -276,7 +276,12 @@ export async function updateUserRoleAndGrade(
   },
 ) {
   try {
-    const allowedRoles = ['student', 'parent', 'teacher', 'content_manager', 'admin'];
+    const [existingUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    const selfAssignableRoles = ['student', 'parent', 'teacher'];
+    const allowedRoles =
+      existingUser?.role === 'admin'
+        ? ['student', 'parent', 'teacher', 'content_manager', 'admin']
+        : selfAssignableRoles;
     const gradeMeta = GRADES.find((g) => g.code === payload.gradeCode);
 
     const userUpdates: Record<string, unknown> = { updatedAt: new Date() };

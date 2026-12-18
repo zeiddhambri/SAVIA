@@ -12,7 +12,7 @@ interface AuthViewProps {
     selectedGrade: string,
     selectedGender: CompanionGender,
   ) => Promise<void>;
-  onNavigateDashboard: (role: UserRole) => void;
+  onNavigateDashboard: (role: UserRole, gradeCode?: string) => void;
 }
 
 export const AuthView: React.FC<AuthViewProps> = ({
@@ -157,7 +157,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         <div className="flex flex-wrap items-center gap-3 pt-2">
           {isAuthenticated ? (
             <button
-              onClick={() => onNavigateDashboard(role)}
+              onClick={() => onNavigateDashboard(role, gradeCode)}
               className="px-6 py-3 rounded-xl bg-[#6256D9] hover:bg-[#5146c4] text-white text-sm font-bold cursor-pointer"
             >
               Accéder à mon espace
