@@ -60,6 +60,8 @@ test('concurrent worker ticks claim a pending task exactly once', async () => {
   await db.insert(agentTasks).values({
     dedupeKey: 'claim-race',
     taskType: 'agent_fleet_health',
+    status: 'pending',
+    availableAt: new Date(Date.now() - 1_000),
     payloadJson: {},
   });
 
@@ -128,9 +130,14 @@ test('a worker that lost its lease cannot commit a stale task result', async () 
   await db.insert(agentTasks).values({
     dedupeKey: 'stale-completion',
     taskType: 'agent_fleet_health',
+    status: 'pending',
+    availableAt: new Date(Date.now() - 1_000),
     payloadJson: {},
   });
 
+  const [inserted] = await db.select().from(agentTasks);
+  assert.equal(inserted.status, 'pending');
+  assert.ok(inserted.availableAt.getTime() <= Date.now());
   const first = await claimNextAgentTask('first-worker');
   assert.ok(first);
   await db.update(agentTasks).set({
