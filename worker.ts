@@ -55,7 +55,7 @@ async function runCurriculumQualityAgent(task: AgentTask): Promise<Record<string
       'Aucune donnée personnelle d’élève n’est fournie ni autorisée.',
       'Réponds en JSON strict avec summary, findings (array), priorities (array), humanReviewRequired (boolean).',
     ].join('\n'),
-    input: `Audit quotidien du catalogue pédagogique publié. Analyse cet échantillon anonymisé de contenus de cours :\\n${JSON.stringify(lessons)}\\nRetourne des constats précis, cite les titres de leçons concernés et distingue les défauts certains des hypothèses.`,
+    input: `Audit quotidien du catalogue pédagogique publié. Analyse cet échantillon anonymisé de contenus de cours :\n${JSON.stringify(lessons)}\nRetourne des constats précis, cite les titres de leçons concernés et distingue les défauts certains des hypothèses.`,
     response_format: { type: 'text', mime_type: 'application/json' },
   });
 
