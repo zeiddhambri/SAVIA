@@ -1057,3 +1057,24 @@ export const blogPosts = pgTable('blog_posts', {
 });
 
 
+
+
+// 52. Durable background AI agent queue (no learner-identifiable data in task payloads)
+export const agentTasks = pgTable('agent_tasks', {
+  id: serial('id').primaryKey(),
+  dedupeKey: text('dedupe_key').notNull(),
+  taskType: text('task_type').notNull(),
+  payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull().default({}),
+  status: text('status').notNull().default('pending'), // pending | processing | completed | failed
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(3),
+  availableAt: timestamp('available_at').defaultNow().notNull(),
+  leaseExpiresAt: timestamp('lease_expires_at'),
+  lockedBy: text('locked_by'),
+  lastError: text('last_error'),
+  resultJson: jsonb('result_json').$type<Record<string, unknown>>(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  dedupeKeyUnique: uniqueIndex('agent_tasks_dedupe_key_unique').on(table.dedupeKey),
+}));
