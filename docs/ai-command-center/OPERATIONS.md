@@ -10,7 +10,7 @@
 
 1. Open **Missions**.
 2. Enter a concise title and a bounded task description. Do not include student names, contact details, grades tied to identifiable students, private conversations, credentials or secrets. The server rejects common personal-data patterns in mission input and screens generated output, but this is a safety layer—not permission to submit personal data.
-3. Select the specialist whose scope matches the task.
+3. Select the specialist whose scope matches the task. Choose the grade and (optionally) a subject code. For Intelligence Team agents, SAVIA retrieves only published curriculum lessons and domains for that grade/subject; no learner records are loaded.
 4. Save the mission as a draft.
 5. Select **Lancer l’agent IA** to execute the text-only Gemini task.
 6. Review the summary, deliverable, assumptions and risks shown in the mission card.
@@ -26,7 +26,7 @@ Use **Validations** to record a sensitive operation requiring an independent dec
 - Gemini must be configured server-side through `GEMINI_API_KEY`.
 - Never place the Gemini key in frontend variables, prompts, logs or mission descriptions.
 - Agent execution uses the existing server-side model integration and is rate-limited per authenticated user.
-- The current runtime is text-only and has no external tools.
+- Intelligence Team missions receive a bounded context of published curriculum material for the selected grade and subject. The current runtime is text-only and has no external tools.
 - The quality workflow runs `bun install --frozen-lockfile`, `bun run lint` and `bun run build`.
 
 ## Operational boundaries
