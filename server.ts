@@ -70,6 +70,7 @@ import {
   recordStudyActivity,
   sendSecureParentTeacherMessage,
   updateParentConsentGranular,
+  canStudentUseAiTutor,
 } from './src/db/proSpaceService.ts';
 import {
   generateCampusAiExamMock,
@@ -96,7 +97,8 @@ import {
 } from './src/db/commercialService.ts';
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
-import { decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { getSelfProfileMutationError } from './src/lib/profileMutationPolicy.ts';
+import { cancelCommandCenterJob, claimCommandCenterMission, decideCommandCenterApproval, enqueueCommandCenterJob, getCommandCenterJob, getCommandCenterJobByMission, getCommandCenterWorkerStatus, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -198,13 +200,16 @@ app.get('/api/account/me', requireAuth, async (req: AuthRequest, res) => {
 app.patch('/api/account/profile', requireAuth, async (req: AuthRequest, res) => {
   try {
     const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
-    const { role, gradeCode, displayName, parentalConsentVerified, weeklyGoalMinutes, specialties } =
-      req.body || {};
+    const profileInput = req.body || {};
+    const profileMutationError = getSelfProfileMutationError(user.role, profileInput);
+    if (profileMutationError) {
+      res.status(403).json({ error: profileMutationError });
+      return;
+    }
+    const { gradeCode, displayName, weeklyGoalMinutes, specialties } = profileInput;
     await updateUserRoleAndGrade(user.id, {
-      role,
       gradeCode,
       displayName,
-      parentalConsentVerified,
       weeklyGoalMinutes,
       specialties,
     });
@@ -288,7 +293,13 @@ app.post('/api/learning/assessment', requireAuth, async (req: AuthRequest, res) 
 // Parent Space
 app.post('/api/parents/children', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['parent', 'admin'],
+      'La gestion des dossiers enfants est réservée aux parents.',
+    );
+    if (!user) return;
     const { childName, gradeCode, schoolName } = req.body || {};
     if (typeof childName !== 'string' || childName.trim().length < 2 || typeof gradeCode !== 'string') {
       res.status(400).json({ error: 'Prénom et classe de l’enfant requis.' });
@@ -305,7 +316,13 @@ app.post('/api/parents/children', requireAuth, async (req: AuthRequest, res) => 
 
 app.patch('/api/parents/children/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['parent', 'admin'],
+      'La gestion des dossiers enfants est réservée aux parents.',
+    );
+    if (!user) return;
     const childId = Number(req.params.id);
     const { tutorAllowed } = req.body || {};
     if (!Number.isInteger(childId) || typeof tutorAllowed !== 'boolean') {
@@ -324,7 +341,13 @@ app.patch('/api/parents/children/:id', requireAuth, async (req: AuthRequest, res
 // Teacher Space
 app.post('/api/teachers/classes', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['teacher', 'admin'],
+      'La création de classes est réservée aux enseignants.',
+    );
+    if (!user) return;
     const { name, gradeCode } = req.body || {};
     if (typeof name !== 'string' || name.trim().length < 2 || typeof gradeCode !== 'string') {
       res.status(400).json({ error: 'Nom de classe et niveau requis.' });
@@ -341,7 +364,13 @@ app.post('/api/teachers/classes', requireAuth, async (req: AuthRequest, res) => 
 
 app.post('/api/teachers/assignments', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['teacher', 'admin'],
+      'La création de devoirs est réservée aux enseignants.',
+    );
+    if (!user) return;
     const { classId, chapterSlug, title, dueDate, instructions } = req.body || {};
     if (
       !Number.isInteger(Number(classId)) ||
@@ -1081,6 +1110,10 @@ app.get('/api/ai/status', (_req, res) => {
 app.get('/api/ai/tutor/session', requireAuth, async (req: AuthRequest, res) => {
   try {
     const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    if (user.role !== 'student' || !(await canStudentUseAiTutor(user.id))) {
+      res.status(403).json({ error: 'L’accès à l’historique du tuteur IA nécessite les autorisations parentales explicites.' });
+      return;
+    }
     const session = await getTutorSessionState(user.id);
     res.json(session);
   } catch (error: unknown) {
@@ -1113,53 +1146,49 @@ app.get('/api/parents/pedagogical-summary', requireAuth, async (req: AuthRequest
 });
 
 // SAVIA IA — Vérification d'un exercice interactif généré par le tuteur + adaptation de difficulté
-app.post('/api/ai/tutor/exercise-check', async (req, res) => {
+app.post('/api/ai/tutor/exercise-check', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const authInfo = await optionalUid(req);
-    const user = authInfo ? await getOrCreateUserAccount(authInfo.uid, authInfo.email) : null;
-    const {
-      gradeCode,
-      subjectName,
-      chapterTitle,
-      competencyCode,
-      competencyTitle,
-      prompt,
-      expectedAnswer,
-      studentAnswer,
-      explanation,
-    } = req.body || {};
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    if (user.role !== 'student' || !(await canStudentUseAiTutor(user.id))) {
+      res.status(403).json({ error: 'La vérification IA nécessite un compte élève rattaché à une famille et les autorisations parentales explicites.' });
+      return;
+    }
 
-    if (typeof expectedAnswer !== 'string' || typeof studentAnswer !== 'string' || !studentAnswer.trim()) {
-      res.status(400).json({ error: 'Merci d’indiquer ta réponse avant de vérifier.' });
+    const { prompt, studentAnswer } = req.body || {};
+    if (
+      typeof prompt !== 'string' ||
+      prompt.length < 2 ||
+      prompt.length > 1200 ||
+      typeof studentAnswer !== 'string' ||
+      !studentAnswer.trim() ||
+      studentAnswer.length > 200
+    ) {
+      res.status(400).json({ error: 'Réponse ou exercice invalide.' });
       return;
     }
 
     const result = await checkTutorExerciseAnswer({
-      userId: user?.id,
-      gradeCode: typeof gradeCode === 'string' ? gradeCode : 'CP',
-      subjectName: typeof subjectName === 'string' ? subjectName : 'Français',
-      chapterTitle: typeof chapterTitle === 'string' ? chapterTitle : 'Accompagnement',
-      competencyCode: typeof competencyCode === 'string' ? competencyCode : 'IA-COMP',
-      competencyTitle: typeof competencyTitle === 'string' ? competencyTitle : 'Notion travaillée',
-      prompt: typeof prompt === 'string' ? prompt : '',
-      expectedAnswer,
+      userId: user.id,
+      prompt,
       studentAnswer,
-      explanation: typeof explanation === 'string' ? explanation : '',
     });
 
-    const bundle = authInfo ? await getFullAccountBundle(authInfo.uid) : null;
+    const bundle = await getFullAccountBundle(req.user!.uid);
     res.json({ ...result, bundle });
   } catch (error: unknown) {
     console.error('Tutor exercise check error:', error);
-    res.status(500).json({ error: 'Impossible de vérifier ta réponse.' });
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('déjà été vérifié') || message.includes('expiré')) {
+      res.status(409).json({ error: message });
+      return;
+    }
+    res.status(400).json({ error: 'Impossible de vérifier cet exercice. Génère un nouvel exercice et réessaie.' });
   }
 });
 
 // SAVIA IA — Tuteur Pédagogique Intelligent (6 modes, adaptatif, ancré dans Cloud SQL)
-app.post('/api/ai/tutor', async (req, res) => {
-  const clientIp = req.ip || 'anonymous';
-  const authInfo = await optionalUid(req);
-  const rateKey = authInfo ? `uid:${authInfo.uid}` : `ip:${clientIp}`;
+app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
+  const rateKey = `uid:${req.user!.uid}`;
 
   if (!checkAiRateLimit(rateKey)) {
     res.status(429).json({
@@ -1176,10 +1205,7 @@ app.post('/api/ai/tutor', async (req, res) => {
     cycle,
     subjectName,
     chapterTitle,
-    chapterSummary,
-    history,
     companionGender,
-    mistakePatterns,
     studentFirstName,
     notUnderstood,
     requestedDifficulty,
@@ -1204,6 +1230,17 @@ app.post('/api/ai/tutor', async (req, res) => {
     return;
   }
 
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    if (user.role !== 'student') {
+      res.status(403).json({ error: 'Le tuteur IA est réservé aux comptes élèves autorisés.' });
+      return;
+    }
+    if (!(await canStudentUseAiTutor(user.id))) {
+      res.status(403).json({ error: 'L’accès au tuteur IA nécessite un rattachement familial et les autorisations parentales explicites correspondantes.' });
+      return;
+    }
+
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
@@ -1214,8 +1251,6 @@ app.post('/api/ai/tutor', async (req, res) => {
     return;
   }
 
-  try {
-    const user = authInfo ? await getOrCreateUserAccount(authInfo.uid, authInfo.email) : null;
     const safeGender = companionGender === 'boy' ? 'boy' : 'girl';
     const normalizedMode = normalizeTutorMode(mode);
     const safeDifficulty =
@@ -1233,22 +1268,17 @@ app.post('/api/ai/tutor', async (req, res) => {
       cycle: typeof cycle === 'string' && cycle ? cycle : 'primaire',
       subjectName: typeof subjectName === 'string' && subjectName ? subjectName : 'Programme scolaire',
       chapterTitle: typeof chapterTitle === 'string' && chapterTitle ? chapterTitle : 'Accompagnement général',
-      chapterSummary: typeof chapterSummary === 'string' ? chapterSummary : '',
       companionGender: safeGender,
       studentFirstName: typeof studentFirstName === 'string' ? studentFirstName : user?.displayName,
       notUnderstood: Boolean(notUnderstood),
       requestedDifficulty: safeDifficulty,
-      mistakePatterns: Array.isArray(mistakePatterns)
-        ? mistakePatterns.filter((m): m is string => typeof m === 'string').slice(0, 5)
-        : [],
-      clientHistory: Array.isArray(history) ? history : [],
     });
 
     await logAiUsage({
       userId: user?.id ?? null,
       endpoint: 'tutor',
       modelName: 'gemini-4-hydrogen',
-      inputLengthChars: message.length + String(chapterSummary || '').length,
+      inputLengthChars: message.length,
       outputLengthChars: JSON.stringify(result).length,
       cycle: cycle === 'college' || cycle === 'lycee' ? 'campus' : 'kids',
     });
@@ -1591,7 +1621,13 @@ app.post('/api/pro/parent/export-log', requireAuth, async (req: AuthRequest, res
 
 app.post('/api/pro/student/link-family', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['student'],
+      'Le rattachement familial est réservé aux comptes Élèves.',
+    );
+    if (!user) return;
     const { familyLinkCode } = req.body || {};
     if (typeof familyLinkCode !== 'string' || familyLinkCode.trim().length < 4) {
       res.status(400).json({ error: 'Code famille invalide.' });
@@ -2335,7 +2371,7 @@ app.get('/api/admin/monitoring', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// SAVIA Command Center: admin-only records. Agent execution remains disabled.
+// SAVIA Command Center: admin-only mission records and bounded Gemini execution.
 app.get('/api/admin/command-center', requireAuth, async (req: AuthRequest, res) => {
   try {
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
@@ -2367,6 +2403,151 @@ app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequ
   }
 });
 
+// Durable background execution: the API only enqueues; the separate worker performs Gemini calls.
+app.post('/api/admin/command-center/missions/:id/queue', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+
+    const events = await listCommandCenterEvents(200);
+    const created = events.find((event) => event.targetId === req.params.id && event.action === 'mission.created');
+    if (!created) { res.status(404).json({ error: 'Mission introuvable.' }); return; }
+
+    const details = JSON.parse(created.details) as {
+      title?: unknown; description?: unknown; agentId?: unknown; team?: unknown;
+      gradeCode?: unknown; subjectCode?: unknown; executionEnabled?: unknown;
+    };
+    const profile = typeof details.agentId === 'string' ? COMMAND_CENTER_AGENTS[details.agentId] : undefined;
+    if (
+      details.executionEnabled !== false ||
+      !profile ||
+      !['BUILD', 'INTELLIGENCE'].includes(String(details.team)) ||
+      (profile.id !== 'commander' && profile.team !== details.team) ||
+      typeof details.title !== 'string' ||
+      typeof details.description !== 'string' ||
+      details.description.length > 2000
+    ) {
+      res.status(400).json({ error: 'Configuration de mission non autorisée.' });
+      return;
+    }
+    if (containsPromptInjection(details.title + '\\n' + details.description)) {
+      res.status(400).json({ error: 'La mission contient des instructions non autorisées.' });
+      return;
+    }
+    if (detectMinorSafetyIssue(details.title + ' ' + details.description)) {
+      res.status(400).json({ error: 'Ne saisis aucune donnée personnelle ou information privée d’élève dans une mission.' });
+      return;
+    }
+
+    const existingJob = await getCommandCenterJobByMission(req.params.id);
+    if (existingJob) {
+      const queuedEventExists = events.some((event) => event.targetId === req.params.id && event.action === 'mission.queued');
+      if (!queuedEventExists) {
+        await recordCommandCenterEvent({
+          actorUserId: adminUser.id,
+          action: 'mission.queued',
+          targetId: req.params.id,
+          details: { jobId: existingJob.id, workerExecution: true, status: existingJob.status, reconciled: true },
+        });
+      }
+      res.status(200).json({ job: existingJob, created: false, workerExecution: true });
+      return;
+    }
+
+    const alreadyStarted = events.some((event) =>
+      event.targetId === req.params.id &&
+      ['mission.started', 'mission.completed', 'mission.failed'].includes(event.action),
+    );
+    if (alreadyStarted) {
+      res.status(409).json({ error: 'Cette mission a déjà été exécutée en mode synchrone.' });
+      return;
+    }
+
+    const gradeCode = typeof details.gradeCode === 'string' ? details.gradeCode : 'CP';
+    const subjectCode = typeof details.subjectCode === 'string' ? details.subjectCode : 'all';
+    const queued = await enqueueCommandCenterJob({
+      missionId: req.params.id,
+      idempotencyKey: `command-center:${req.params.id}:v1`,
+      requestedByUserId: adminUser.id,
+      team: details.team as 'BUILD' | 'INTELLIGENCE',
+      agentId: profile.id,
+      title: details.title.trim(),
+      description: details.description.trim(),
+      gradeCode,
+      subjectCode,
+    });
+
+    if (queued.created) {
+      await recordCommandCenterEvent({
+        actorUserId: adminUser.id,
+        action: 'mission.queued',
+        targetId: req.params.id,
+        details: { jobId: queued.job.id, workerExecution: true, status: queued.job.status },
+      });
+    }
+
+    res.status(queued.created ? 202 : 200).json({
+      job: queued.job,
+      created: queued.created,
+      workerExecution: true,
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('queue capacity')) {
+      res.status(429).json({ error: 'La file des agents a atteint sa capacité autorisée. Réessaie après la fin de certaines missions.' });
+      return;
+    }
+    console.error('Command Center enqueue error:', error);
+    res.status(500).json({ error: 'Impossible de placer la mission dans la file durable.' });
+  }
+});
+
+app.get('/api/admin/command-center/worker-status', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const status = await getCommandCenterWorkerStatus(90);
+    res.json(status);
+  } catch (error: unknown) {
+    console.error('Command Center worker status error:', error);
+    res.status(503).json({ online: false, activeCount: 0, workers: [], error: 'État du worker indisponible.' });
+  }
+});
+
+app.get('/api/admin/command-center/jobs/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const job = await getCommandCenterJob(req.params.id);
+    if (!job) { res.status(404).json({ error: 'Tâche introuvable.' }); return; }
+    res.json({ job });
+  } catch (error: unknown) {
+    console.error('Command Center job read error:', error);
+    res.status(500).json({ error: 'Impossible de lire l’état de la tâche.' });
+  }
+});
+
+app.post('/api/admin/command-center/jobs/:id/cancel', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const job = await getCommandCenterJob(req.params.id);
+    if (!job) { res.status(404).json({ error: 'Tâche introuvable.' }); return; }
+    const cancelled = await cancelCommandCenterJob(req.params.id);
+    if (!cancelled) { res.status(409).json({ error: 'La tâche est déjà terminée ou annulée.' }); return; }
+    await recordCommandCenterEvent({
+      actorUserId: adminUser.id,
+      action: 'mission.cancelled',
+      targetId: job.missionId,
+      details: { jobId: job.id, agentId: job.agentId, executionMode: 'durable-worker' },
+    });
+    res.json({ cancelled: true });
+  } catch (error: unknown) {
+    console.error('Command Center job cancellation error:', error);
+    res.status(500).json({ error: 'Impossible d’annuler la tâche.' });
+  }
+});
+
 // Execute a bounded, text-only L1/L2 agent task. No external tools or student records are available.
 app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: AuthRequest, res) => {
   const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
@@ -2385,10 +2566,19 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
     if (typeof details.title !== 'string' || typeof details.description !== 'string' || details.description.length > 2000) { res.status(400).json({ error: 'Contenu de mission invalide.' }); return; }
     if (containsPromptInjection(details.title + '\\n' + details.description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
     if (detectMinorSafetyIssue(details.title + ' ' + details.description)) { res.status(400).json({ error: 'Ne saisis aucune donnée personnelle, coordonnée ou information privée d’élève dans une mission du Command Center.' }); return; }
-    if (events.some((event) => event.targetId === req.params.id && ['mission.started', 'mission.completed', 'mission.failed'].includes(event.action))) {
-      res.status(409).json({ error: 'Cette mission a déjà été lancée ou clôturée.' }); return;
+    const claim = await claimCommandCenterMission({
+      targetId: req.params.id,
+      actorUserId: adminUser.id,
+      agentId: profile.id,
+    });
+    if (claim.status === 'not_found') {
+      res.status(404).json({ error: 'Mission introuvable.' });
+      return;
     }
-    await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.started', targetId: req.params.id, details: { agentId: profile.id, executionMode: 'text-only', toolsEnabled: false } });
+    if (claim.status === 'already_started') {
+      res.status(409).json({ error: 'Cette mission a déjà été lancée ou clôturée.' });
+      return;
+    }
     try {
       let curriculumContext = '';
       const missionGrade = typeof details.gradeCode === 'string' ? details.gradeCode : 'CP';

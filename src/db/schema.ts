@@ -1,7 +1,8 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   integer,
+  index,
   jsonb,
   pgTable,
   serial,
@@ -321,6 +322,53 @@ export const auditLogs = pgTable('audit_logs', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+/**
+ * Durable Command Center work queue. A separate Cloud Run worker claims jobs
+ * with expiring leases; the web process only enqueues and observes them.
+ */
+export const commandCenterJobs = pgTable('command_center_jobs', {
+  id: text('id').primaryKey(),
+  missionId: text('mission_id').notNull().unique(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  requestedByUserId: integer('requested_by_user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  team: text('team').notNull(),
+  agentId: text('agent_id').notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  gradeCode: text('grade_code').notNull().default('CP'),
+  subjectCode: text('subject_code').notNull().default('all'),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(3),
+  availableAt: timestamp('available_at').notNull().defaultNow(),
+  leaseToken: text('lease_token'),
+  leasedBy: text('leased_by'),
+  leaseExpiresAt: timestamp('lease_expires_at'),
+  lastError: text('last_error'),
+  resultJson: jsonb('result_json').$type<Record<string, unknown> | null>().default(null),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  startedAt: timestamp('started_at'),
+  completedAt: timestamp('completed_at'),
+  cancelledAt: timestamp('cancelled_at'),
+}, (table) => ({
+  readyQueueIdx: index('command_center_jobs_ready_idx')
+    .on(table.status, table.availableAt, table.createdAt),
+  leaseExpiryIdx: index('command_center_jobs_lease_idx')
+    .on(table.status, table.leaseExpiresAt),
+}));
+
+export const commandCenterWorkers = pgTable('command_center_workers', {
+  workerId: text('worker_id').primaryKey(),
+  status: text('status').notNull().default('active'),
+  version: text('version').notNull().default('unknown'),
+  startedAt: timestamp('started_at').defaultNow().notNull(),
+  lastSeenAt: timestamp('last_seen_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // 21. ChildLinks (gestion multi-enfants dans Espace Parents)
 export const parentChildren = pgTable('parent_children', {
   id: serial('id').primaryKey(),
@@ -338,9 +386,16 @@ export const parentChildren = pgTable('parent_children', {
   weeklyGoalMinutes: integer('weekly_goal_minutes').notNull().default(150),
   weeklyMinutes: integer('weekly_minutes').notNull().default(95),
   averageScore: integer('average_score').notNull().default(78),
-  tutorAllowed: boolean('tutor_allowed').notNull().default(true),
+  tutorAllowed: boolean('tutor_allowed').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  familyLinkCodeUnique: uniqueIndex('parent_children_family_link_code_unique')
+    .on(table.familyLinkCode)
+    .where(sql`${table.familyLinkCode} <> ''`),
+  linkedStudentUserIdUnique: uniqueIndex('parent_children_linked_student_user_id_unique')
+    .on(table.linkedStudentUserId)
+    .where(sql`${table.linkedStudentUserId} IS NOT NULL`),
+}));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   studentProfile: one(studentProfiles, {
@@ -704,7 +759,8 @@ export const parentalConsents = pgTable(
       .notNull(),
     childId: integer('child_id').references(() => parentChildren.id, { onDelete: 'cascade' }),
     consentScope: text('consent_scope').notNull(), // 'pedagogical_tracking' | 'ai_tutor' | 'teacher_sharing' | 'data_processing'
-    granted: boolean('granted').notNull().default(true),
+    granted: boolean('granted').notNull().default(false),
+    consentSource: text('consent_source').notNull().default('legacy_unknown'), // legacy_unknown | system_default | parent_action
     consentVersion: text('consent_version').notNull().default('SAVIA-RGPD-TN-2026.1'),
     guardianDeclaration: text('guardian_declaration')
       .notNull()

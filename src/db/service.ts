@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
@@ -11,6 +12,7 @@ import {
   learningProgress,
   learningResources,
   parentChildren,
+  parentalConsents,
   parentProfiles,
   payments,
   schools,
@@ -267,32 +269,18 @@ export async function getFullAccountBundle(uid: string) {
 export async function updateUserRoleAndGrade(
   userId: number,
   payload: {
-    role?: string;
     gradeCode?: string;
     displayName?: string;
-    parentalConsentVerified?: boolean;
     weeklyGoalMinutes?: number;
     specialties?: string[];
   },
 ) {
   try {
-    const [existingUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    const selfAssignableRoles = ['student', 'parent', 'teacher'];
-    const allowedRoles =
-      existingUser?.role === 'admin'
-        ? ['student', 'parent', 'teacher', 'content_manager', 'admin']
-        : selfAssignableRoles;
     const gradeMeta = GRADES.find((g) => g.code === payload.gradeCode);
 
     const userUpdates: Record<string, unknown> = { updatedAt: new Date() };
-    if (payload.role && allowedRoles.includes(payload.role)) {
-      userUpdates.role = payload.role;
-    }
     if (payload.displayName && payload.displayName.trim().length > 1) {
       userUpdates.displayName = payload.displayName.trim().slice(0, 80);
-    }
-    if (typeof payload.parentalConsentVerified === 'boolean') {
-      userUpdates.parentalConsentVerified = payload.parentalConsentVerified;
     }
     if (gradeMeta) {
       userUpdates.preferredCycle = gradeMeta.cycle;
@@ -319,19 +307,12 @@ export async function updateUserRoleAndGrade(
       await db.update(studentProfiles).set(spUpdates).where(eq(studentProfiles.userId, userId));
     }
 
-    if (payload.role === 'parent') {
-      await db.insert(parentProfiles).values({ userId }).onConflictDoNothing();
-    }
-    if (payload.role === 'teacher') {
-      await db.insert(teacherProfiles).values({ userId }).onConflictDoNothing();
-    }
-
     await db.insert(auditLogs).values({
       actorUserId: userId,
       action: 'PROFILE_UPDATE',
       targetType: 'users',
       targetId: String(userId),
-      details: `Mise à jour profil (${payload.role ?? 'inchangé'}, classe ${payload.gradeCode ?? 'inchangée'})`,
+      details: `Mise à jour des informations de profil (classe ${payload.gradeCode ?? 'inchangée'})`,
     });
 
     return updatedUser;
@@ -536,12 +517,67 @@ export async function addParentChild(
 
 export async function toggleChildTutorPermission(parentUserId: number, childId: number, tutorAllowed: boolean) {
   try {
-    const [updated] = await db
-      .update(parentChildren)
-      .set({ tutorAllowed })
-      .where(and(eq(parentChildren.id, childId), eq(parentChildren.parentUserId, parentUserId)))
-      .returning();
-    return updated;
+    return await db.transaction(async (tx) => {
+      const [child] = await tx
+        .select({ id: parentChildren.id, childName: parentChildren.childName })
+        .from(parentChildren)
+        .where(and(eq(parentChildren.id, childId), eq(parentChildren.parentUserId, parentUserId)))
+        .limit(1);
+
+      if (!child) {
+        throw new Error('Enfant introuvable dans votre espace familial.');
+      }
+
+      const now = new Date();
+      const [updated] = await tx
+        .update(parentChildren)
+        .set({ tutorAllowed })
+        .where(and(eq(parentChildren.id, childId), eq(parentChildren.parentUserId, parentUserId)))
+        .returning();
+
+      // This legacy parent toggle is itself an authenticated, ownership-checked
+      // parent action. Keep the granular consent ledger authoritative and in
+      // sync; data_processing consent remains a separate mandatory gate.
+      await tx
+        .insert(parentalConsents)
+        .values({
+          parentUserId,
+          childId,
+          consentScope: 'ai_tutor',
+          granted: tutorAllowed,
+          consentSource: 'parent_action',
+          consentVersion: 'SAVIA-RGPD-TN-2026.1',
+          guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
+          grantedAt: tutorAllowed ? now : null,
+          revokedAt: tutorAllowed ? null : now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [
+            parentalConsents.parentUserId,
+            parentalConsents.childId,
+            parentalConsents.consentScope,
+          ],
+          set: {
+            granted: tutorAllowed,
+            consentSource: 'parent_action',
+            guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
+            grantedAt: tutorAllowed ? now : null,
+            revokedAt: tutorAllowed ? null : now,
+            updatedAt: now,
+          },
+        });
+
+      await tx.insert(auditLogs).values({
+        actorUserId: parentUserId,
+        action: 'PARENTAL_CONSENT_UPDATED',
+        targetType: 'parental_consents',
+        targetId: `${childId}:ai_tutor`,
+        details: `Consentement « ai_tutor » ${tutorAllowed ? 'accordé' : 'révoqué'} pour ${child.childName} via le réglage parental historique.`,
+      });
+
+      return updated;
+    });
   } catch (error) {
     console.error('Failed to update child permission:', error);
     throw new Error('Impossible de modifier l’autorisation.', { cause: error });
@@ -553,7 +589,7 @@ export async function createTeacherClass(
   payload: { name: string; gradeCode: string },
 ) {
   try {
-    const inviteCode = `SAVIA-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    const inviteCode = `SAVIA-${randomBytes(5).toString('hex').toUpperCase()}`;
     const [inserted] = await db
       .insert(classes)
       .values({

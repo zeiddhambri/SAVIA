@@ -127,12 +127,19 @@ export default function App() {
       if (auth.currentUser) {
         const res = await authFetch('/api/account/profile', {
           method: 'PATCH',
-          body: JSON.stringify({ role: selectedRole, gradeCode: selectedGradeCode }),
+          body: JSON.stringify({ gradeCode: selectedGradeCode }),
         });
-        if (res.ok) {
-          const bundle = (await res.json()) as AccountBundle;
-          setAccount(bundle);
-          setSelectedGrade(selectedGradeCode);
+        if (!res.ok) {
+          const errorBody = (await res.json().catch(() => ({}))) as { error?: string };
+          setAuthError(errorBody.error || 'Impossible de mettre à jour le profil.');
+          return;
+        }
+        const bundle = (await res.json()) as AccountBundle;
+        setAccount(bundle);
+        setSelectedGrade(selectedGradeCode);
+        if (bundle.user.role !== selectedRole) {
+          setAuthError('Les profils Parent et Enseignant nécessitent une validation préalable par SAVIA. Votre compte reste en mode Apprenant.');
+          return;
         }
         if (selectedRole === 'student' && isCampusGrade(selectedGradeCode)) {
           navigateTo('campus');

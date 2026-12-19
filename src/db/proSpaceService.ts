@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   assessments,
@@ -21,6 +22,7 @@ import {
   users,
 } from './schema.ts';
 import { COMPLETE_CHAPTERS, SUBJECTS } from '../data/curriculumCatalog.ts';
+import { isAiTutorAccessAllowed, isExplicitParentalConsent } from '../lib/profileMutationPolicy.ts';
 import { CP_PEDAGOGICAL_LESSONS_SEED } from '../data/cpPedagogicalCatalog.ts';
 import type {
   ChildCompetencyItem,
@@ -82,7 +84,7 @@ export function classifyCompetencyState(params: {
   return 'in_progress';
 }
 
-const CONSENT_DEFINITIONS: Array<{
+export const CONSENT_DEFINITIONS: Array<{
   scope: ConsentScope;
   label: string;
   description: string;
@@ -93,28 +95,28 @@ const CONSENT_DEFINITIONS: Array<{
     label: 'Suivi pédagogique familial',
     description:
       'Autorise l’enregistrement des compétences, exercices et évaluations de l’enfant pour générer ses rapports parents.',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'ai_tutor',
     label: 'Accompagnement SAVIA IA supervisé',
     description:
       'Autorise l’élève à utiliser le tuteur IA avec filtrage mineurs et remontée uniquement agrégée (jamais les messages bruts).',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'teacher_sharing',
     label: 'Partage avec l’enseignant de classe',
     description:
       'Permet à l’enseignant de la classe associée de consulter les résultats de devoirs et compétences de l’élève.',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'data_processing',
     label: 'Protection des données mineurs (Tunisie & RGPD)',
     description:
       'Consentement parental vérifiable requis pour la conservation sécurisée des données scolaires (révocable à tout moment).',
-    defaultGranted: true,
+    defaultGranted: false,
   },
 ];
 
@@ -452,6 +454,7 @@ async function ensureChildConsentsInitialized(parentUserId: number, childId: num
         childId,
         consentScope: def.scope,
         granted: def.defaultGranted,
+        consentSource: 'system_default',
         consentVersion: 'SAVIA-RGPD-TN-2026.1',
         grantedAt: def.defaultGranted ? new Date() : null,
       })
@@ -463,6 +466,38 @@ async function ensureChildConsentsInitialized(parentUserId: number, childId: num
         ],
       });
   }
+}
+
+/**
+ * Server-side authorization gate for the learner AI tutor.
+ * A learner must be linked to a family child record and have both required
+ * granular consents explicitly granted; UI flags alone are never sufficient.
+ */
+export async function canStudentUseAiTutor(studentUserId: number): Promise<boolean> {
+  const [child] = await db
+    .select({ id: parentChildren.id, parentUserId: parentChildren.parentUserId, tutorAllowed: parentChildren.tutorAllowed })
+    .from(parentChildren)
+    .where(eq(parentChildren.linkedStudentUserId, studentUserId))
+    .limit(1);
+
+  if (!child) return false;
+
+  const consentRows = await db
+    .select({ scope: parentalConsents.consentScope, granted: parentalConsents.granted, consentSource: parentalConsents.consentSource })
+    .from(parentalConsents)
+    .where(and(
+      eq(parentalConsents.parentUserId, child.parentUserId),
+      eq(parentalConsents.childId, child.id),
+      inArray(parentalConsents.consentScope, ['ai_tutor', 'data_processing']),
+    ));
+
+  return isAiTutorAccessAllowed({
+    role: 'student',
+    familyLinked: true,
+    tutorAllowed: child.tutorAllowed,
+    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && isExplicitParentalConsent({ granted: row.granted, consentSource: row.consentSource })),
+    dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true && row.consentSource === 'parent_action'),
+  });
 }
 
 export async function createParentChildPro(
@@ -477,7 +512,7 @@ export async function createParentChildPro(
     studentLinkCode?: string;
   },
 ) {
-  const familyLinkCode = `FAM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+  const familyLinkCode = `FAM-${randomBytes(8).toString('hex').toUpperCase()}`;
   const [inserted] = await db
     .insert(parentChildren)
     .values({
@@ -489,7 +524,7 @@ export async function createParentChildPro(
       weeklyGoalMinutes: Math.max(30, Math.min(900, payload.weeklyGoalMinutes ?? 150)),
       weeklyMinutes: 0,
       averageScore: 0,
-      tutorAllowed: true,
+      tutorAllowed: false,
       familyLinkCode,
     })
     .returning();
@@ -504,6 +539,15 @@ export async function createParentChildPro(
       .where(eq(classes.inviteCode, payload.studentLinkCode.trim().toUpperCase()))
       .limit(1);
     if (targetClass) {
+      const [shareConsent] = await db
+        .select({ granted: parentalConsents.granted, consentSource: parentalConsents.consentSource })
+        .from(parentalConsents)
+        .where(and(
+          eq(parentalConsents.parentUserId, parentUserId),
+          eq(parentalConsents.childId, inserted.id),
+          eq(parentalConsents.consentScope, 'teacher_sharing'),
+        ))
+        .limit(1);
       await db
         .insert(classEnrollments)
         .values({
@@ -513,7 +557,7 @@ export async function createParentChildPro(
           studentName: inserted.childName,
           gradeCode: inserted.gradeCode,
           enrollmentStatus: 'active',
-          guardianShareApproved: true,
+          guardianShareApproved: (shareConsent ? isExplicitParentalConsent({ granted: shareConsent.granted, consentSource: shareConsent.consentSource }) : false),
         })
         .onConflictDoNothing();
     }
@@ -537,43 +581,93 @@ export async function linkStudentAccountToChildByFamilyCode(
   familyLinkCode: string,
 ) {
   const code = familyLinkCode.trim().toUpperCase();
-  const [child] = await db
-    .select()
-    .from(parentChildren)
-    .where(eq(parentChildren.familyLinkCode, code))
-    .limit(1);
 
-  if (!child) {
-    throw new Error('Code famille introuvable. Vérifiez le code fourni par votre parent.');
-  }
+  return db.transaction(async (tx) => {
+    const [child] = await tx
+      .select({
+        id: parentChildren.id,
+        parentUserId: parentChildren.parentUserId,
+        linkedStudentUserId: parentChildren.linkedStudentUserId,
+        childName: parentChildren.childName,
+        gradeCode: parentChildren.gradeCode,
+      })
+      .from(parentChildren)
+      .where(eq(parentChildren.familyLinkCode, code))
+      .limit(1);
 
-  await db
-    .update(parentChildren)
-    .set({ linkedStudentUserId: studentUserId })
-    .where(eq(parentChildren.id, child.id));
+    if (!child) {
+      throw new Error('Code famille introuvable. Vérifiez le code fourni par votre parent.');
+    }
 
-  await db
-    .update(studentProfiles)
-    .set({ parentUserId: child.parentUserId })
-    .where(eq(studentProfiles.userId, studentUserId));
+    // A family code may only bind one student account. Never silently replace
+    // an existing link, including when two requests race concurrently.
+    if (child.linkedStudentUserId && child.linkedStudentUserId !== studentUserId) {
+      throw new Error('Ce dossier familial est déjà rattaché à un autre compte élève.');
+    }
 
-  // Propagate link to any existing class enrollments for this child
-  await db
-    .update(classEnrollments)
-    .set({ studentUserId })
-    .where(eq(classEnrollments.parentChildId, child.id));
+    const [studentProfile] = await tx
+      .select({ parentUserId: studentProfiles.parentUserId })
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, studentUserId))
+      .limit(1);
+    if (studentProfile?.parentUserId && studentProfile.parentUserId !== child.parentUserId) {
+      throw new Error('Ce compte élève est déjà rattaché à une autre famille.');
+    }
 
-  await recordSensitiveAccessLog({
-    actorUserId: studentUserId,
-    actorRole: 'student',
-    actionType: 'CHILD_LINKED',
-    resourceType: 'parent_children',
-    resourceId: String(child.id),
-    targetLabel: child.childName,
-    details: 'Rattachement sécurisé du compte élève au dossier parental via code famille.',
+    const [existingStudentLink] = await tx
+      .select({ id: parentChildren.id })
+      .from(parentChildren)
+      .where(eq(parentChildren.linkedStudentUserId, studentUserId))
+      .limit(1);
+    if (existingStudentLink && existingStudentLink.id !== child.id) {
+      throw new Error('Ce compte élève est déjà rattaché à un autre dossier familial.');
+    }
+
+    if (!child.linkedStudentUserId) {
+      const [claimed] = await tx
+        .update(parentChildren)
+        .set({ linkedStudentUserId: studentUserId })
+        .where(and(
+          eq(parentChildren.id, child.id),
+          isNull(parentChildren.linkedStudentUserId),
+        ))
+        .returning({ id: parentChildren.id });
+
+      if (!claimed) {
+        const [latest] = await tx
+          .select({ linkedStudentUserId: parentChildren.linkedStudentUserId })
+          .from(parentChildren)
+          .where(eq(parentChildren.id, child.id))
+          .limit(1);
+        if (latest?.linkedStudentUserId !== studentUserId) {
+          throw new Error('Ce dossier familial vient d’être rattaché à un autre compte élève.');
+        }
+      }
+    }
+
+    await tx
+      .update(studentProfiles)
+      .set({ parentUserId: child.parentUserId })
+      .where(eq(studentProfiles.userId, studentUserId));
+
+    // Propagate the verified link to existing class enrollments atomically.
+    await tx
+      .update(classEnrollments)
+      .set({ studentUserId })
+      .where(eq(classEnrollments.parentChildId, child.id));
+
+    await tx.insert(sensitiveAccessLogs).values({
+      actorUserId: studentUserId,
+      actorRole: 'student',
+      actionType: 'CHILD_LINKED',
+      resourceType: 'parent_children',
+      resourceId: String(child.id),
+      targetLabel: child.childName,
+      details: 'Rattachement du compte élève au dossier parental via code famille.',
+    });
+
+    return child;
   });
-
-  return child;
 }
 
 export async function enrollChildInClassByInviteCode(
@@ -612,7 +706,7 @@ export async function enrollChildInClassByInviteCode(
     )
     .limit(1);
 
-  const shareApproved = consent ? consent.granted : true;
+  const shareApproved = (consent ? isExplicitParentalConsent({ granted: consent.granted, consentSource: consent.consentSource }) : false);
 
   await db
     .insert(classEnrollments)
@@ -658,73 +752,80 @@ export async function updateParentConsentGranular(
     granted: boolean;
   },
 ) {
-  const [child] = await db
-    .select()
-    .from(parentChildren)
-    .where(and(eq(parentChildren.id, payload.childId), eq(parentChildren.parentUserId, parentUserId)))
-    .limit(1);
+  await db.transaction(async (tx) => {
+    const [child] = await tx
+      .select()
+      .from(parentChildren)
+      .where(and(eq(parentChildren.id, payload.childId), eq(parentChildren.parentUserId, parentUserId)))
+      .limit(1);
 
-  if (!child) {
-    throw new Error('Enfant introuvable dans votre espace familial.');
-  }
+    if (!child) {
+      throw new Error('Enfant introuvable dans votre espace familial.');
+    }
 
-  const now = new Date();
-  await db
-    .insert(parentalConsents)
-    .values({
-      parentUserId,
-      childId: child.id,
-      consentScope: payload.scope,
-      granted: payload.granted,
-      consentVersion: 'SAVIA-RGPD-TN-2026.1',
-      grantedAt: payload.granted ? now : null,
-      revokedAt: payload.granted ? null : now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [
-        parentalConsents.parentUserId,
-        parentalConsents.childId,
-        parentalConsents.consentScope,
-      ],
-      set: {
+    const now = new Date();
+    await tx
+      .insert(parentalConsents)
+      .values({
+        parentUserId,
+        childId: child.id,
+        consentScope: payload.scope,
         granted: payload.granted,
+        consentSource: 'parent_action',
+        consentVersion: 'SAVIA-RGPD-TN-2026.1',
+        guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
         grantedAt: payload.granted ? now : null,
         revokedAt: payload.granted ? null : now,
         updatedAt: now,
-      },
+      })
+      .onConflictDoUpdate({
+        target: [
+          parentalConsents.parentUserId,
+          parentalConsents.childId,
+          parentalConsents.consentScope,
+        ],
+        set: {
+          granted: payload.granted,
+          consentSource: 'parent_action',
+          consentVersion: 'SAVIA-RGPD-TN-2026.1',
+          guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
+          grantedAt: payload.granted ? now : null,
+          revokedAt: payload.granted ? null : now,
+          updatedAt: now,
+        },
+      });
+
+    if (payload.scope === 'ai_tutor') {
+      await tx
+        .update(parentChildren)
+        .set({ tutorAllowed: payload.granted })
+        .where(eq(parentChildren.id, child.id));
+    }
+
+    if (payload.scope === 'teacher_sharing') {
+      await tx
+        .update(classEnrollments)
+        .set({ guardianShareApproved: payload.granted })
+        .where(eq(classEnrollments.parentChildId, child.id));
+    }
+
+    await tx.insert(auditLogs).values({
+      actorUserId: parentUserId,
+      action: 'PARENTAL_CONSENT_UPDATED',
+      targetType: 'parental_consents',
+      targetId: `${child.id}:${payload.scope}`,
+      details: `Consentement "${payload.scope}" ${payload.granted ? 'accordé' : 'révoqué'} pour ${child.childName}.`,
     });
 
-  if (payload.scope === 'ai_tutor') {
-    await db
-      .update(parentChildren)
-      .set({ tutorAllowed: payload.granted })
-      .where(eq(parentChildren.id, child.id));
-  }
-
-  if (payload.scope === 'teacher_sharing') {
-    await db
-      .update(classEnrollments)
-      .set({ guardianShareApproved: payload.granted })
-      .where(eq(classEnrollments.parentChildId, child.id));
-  }
-
-  await db.insert(auditLogs).values({
-    actorUserId: parentUserId,
-    action: 'PARENTAL_CONSENT_UPDATED',
-    targetType: 'parental_consents',
-    targetId: `${child.id}:${payload.scope}`,
-    details: `Consentement "${payload.scope}" ${payload.granted ? 'accordé' : 'révoqué'} pour ${child.childName}.`,
-  });
-
-  await recordSensitiveAccessLog({
-    actorUserId: parentUserId,
-    actorRole,
-    actionType: 'CONSENT_CHANGE',
-    resourceType: 'parental_consents',
-    resourceId: String(child.id),
-    targetLabel: child.childName,
-    details: `Consentement « ${payload.scope} » ${payload.granted ? 'activé' : 'révoqué'} (RGPD / Protection des mineurs).`,
+    await tx.insert(sensitiveAccessLogs).values({
+      actorUserId: parentUserId,
+      actorRole,
+      actionType: 'CONSENT_CHANGE',
+      resourceType: 'parental_consents',
+      resourceId: String(child.id),
+      targetLabel: child.childName,
+      details: `Consentement « ${payload.scope} » ${payload.granted ? 'activé' : 'révoqué'} (RGPD / Protection des mineurs).`,
+    });
   });
 }
 
@@ -744,15 +845,27 @@ export async function getParentProDashboard(params: {
     .where(eq(parentChildren.parentUserId, params.parentUserId))
     .orderBy(asc(parentChildren.createdAt));
 
-  // Ensure familyLinkCode exists on older rows
+  // Backfill legacy family codes with cryptographically secure randomness.
+  // The conditional update prevents concurrent dashboard loads from replacing
+  // a code that another request has already assigned.
   for (const ch of childrenRows) {
     if (!ch.familyLinkCode) {
-      const code = `FAM-${ch.id}${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-      await db
+      const code = `FAM-${ch.id}-${randomBytes(4).toString('hex').toUpperCase()}`;
+      const [updated] = await db
         .update(parentChildren)
         .set({ familyLinkCode: code })
-        .where(eq(parentChildren.id, ch.id));
-      ch.familyLinkCode = code;
+        .where(and(eq(parentChildren.id, ch.id), isNull(parentChildren.familyLinkCode)))
+        .returning({ familyLinkCode: parentChildren.familyLinkCode });
+      if (updated?.familyLinkCode) {
+        ch.familyLinkCode = updated.familyLinkCode;
+      } else {
+        const [current] = await db
+          .select({ familyLinkCode: parentChildren.familyLinkCode })
+          .from(parentChildren)
+          .where(eq(parentChildren.id, ch.id))
+          .limit(1);
+        ch.familyLinkCode = current?.familyLinkCode ?? null;
+      }
     }
   }
 
@@ -970,7 +1083,7 @@ export async function getParentProDashboard(params: {
         scope: def.scope,
         label: def.label,
         description: def.description,
-        granted: row ? row.granted : def.defaultGranted,
+        granted: row ? isExplicitParentalConsent({ granted: row.granted, consentSource: row.consentSource }) : def.defaultGranted,
         consentVersion: row?.consentVersion || 'SAVIA-RGPD-TN-2026.1',
         updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : new Date().toISOString(),
       };
@@ -1156,7 +1269,7 @@ export async function enrollStudentInTeacherClass(
     if (found) linkedChild = found;
   }
 
-  let guardianApproved = true;
+  let guardianApproved = false;
   if (linkedChild) {
     const [shareConsent] = await db
       .select()
@@ -1169,9 +1282,7 @@ export async function enrollStudentInTeacherClass(
         ),
       )
       .limit(1);
-    if (shareConsent && !shareConsent.granted) {
-      guardianApproved = false;
-    }
+    guardianApproved = (shareConsent ? isExplicitParentalConsent({ granted: shareConsent.granted, consentSource: shareConsent.consentSource }) : false);
   }
 
   const [enrollment] = await db

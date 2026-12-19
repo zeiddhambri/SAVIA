@@ -115,21 +115,6 @@ export const ParentProDashboard: React.FC<ParentProDashboardProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isParentOrAdmin, selectedChildId, period]);
 
-  const handleActivateParentRole = async () => {
-    setErrorMsg('');
-    const res = await authFetch('/api/account/profile', {
-      method: 'PATCH',
-      body: JSON.stringify({ role: 'parent', parentalConsentVerified: true }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      onAccountUpdated(data);
-      setStatusMsg('Espace Parents activé et consentement parental enregistré.');
-    } else {
-      setErrorMsg(data.error || 'Activation impossible.');
-    }
-  };
-
   const handleCreateChild = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!childName.trim()) return;
@@ -259,14 +244,10 @@ export const ParentProDashboard: React.FC<ParentProDashboardProps> = ({
           <p className="text-sm text-[#475569] leading-relaxed">
             Votre session actuelle est enregistrée avec le rôle <strong>{account.user.role}</strong>. Pour protéger les données des mineurs et séparer les environnements, les rapports familiaux, consentements et échanges enseignants nécessitent un profil Parent vérifié.
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleActivateParentRole}
-              className="px-4 py-2.5 rounded-md bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Activer mon profil Parent & confirmer le consentement parental
-            </button>
+          <div className="rounded-md border border-[#CBD5E1] bg-[#F8FAFC] p-4 text-sm text-[#475569] leading-relaxed">
+            Le rôle Parent doit être attribué après vérification par l’équipe SAVIA.
+            Cette page ne peut ni modifier votre rôle ni enregistrer un consentement parental à votre place.
+            Connectez-vous avec un compte Parent déjà validé ou contactez l’administrateur de votre établissement.
           </div>
         </div>
       </div>

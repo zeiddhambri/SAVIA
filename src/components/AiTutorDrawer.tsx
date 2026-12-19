@@ -307,6 +307,11 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     const textToSend = (customText ?? input).trim();
     if (!textToSend || loading) return;
 
+    if (!auth.currentUser) {
+      setErrorMsg('Connecte-toi à ton compte élève pour utiliser le tuteur IA. Un parent doit également avoir activé les autorisations nécessaires.');
+      return;
+    }
+
     if (aiStatus === 'demo') {
       setErrorMsg(
         'Interface en mode démonstratif : la clé API GEMINI_API_KEY n’est pas connectée sur le serveur.',
@@ -330,11 +335,11 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     setLoading(true);
 
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (auth.currentUser) {
-        const token = await auth.currentUser.getIdToken();
-        headers['Authorization'] = `Bearer ${token}`;
-      }
+      const token = await auth.currentUser.getIdToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
 
       const res = await fetch('/api/ai/tutor', {
         method: 'POST',
@@ -346,13 +351,10 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           cycle: context.cycle,
           subjectName: context.subjectName,
           chapterTitle: context.chapterTitle,
-          chapterSummary: context.chapterSummary,
           companionGender,
           studentFirstName,
           notUnderstood: Boolean(options?.notUnderstood),
           requestedDifficulty: difficultyTier,
-          mistakePatterns: weakTopics,
-          history: nextHistory.slice(-6).map((h) => ({ role: h.role, text: h.text })),
         }),
       });
 
@@ -410,15 +412,8 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         method: 'POST',
         headers,
         body: JSON.stringify({
-          gradeCode: context.gradeCode,
-          subjectName: context.subjectName,
-          chapterTitle: context.chapterTitle,
-          competencyCode: exercise.competencyCode,
-          competencyTitle: exercise.competencyTitle,
           prompt: exercise.prompt,
-          expectedAnswer: exercise.correctAnswer,
           studentAnswer: answerToCheck,
-          explanation: exercise.explanation,
         }),
       });
       const data = await res.json();
