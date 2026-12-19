@@ -9,7 +9,7 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
   const hourSlot = String(Math.floor(now.getUTCHours() / 6)).padStart(2, '0');
   const tasks = [
     {
-      dedupeKey: `curriculum-quality:${day}`,
+      dedupeKey: `curriculum-quality:${day}:${hourSlot}`,
       taskType: 'curriculum_quality_scan',
       payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
     },
@@ -19,12 +19,12 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
       payloadJson: { scope: 'published_lessons' },
     },
     {
-      dedupeKey: `assessment-quality:${day}`,
+      dedupeKey: `assessment-quality:${day}:${hourSlot}`,
       taskType: 'assessment_quality_scan',
       payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
     },
     {
-      dedupeKey: `accessibility-quality:${day}`,
+      dedupeKey: `accessibility-quality:${day}:${hourSlot}`,
       taskType: 'accessibility_content_scan',
       payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
     },
@@ -154,7 +154,7 @@ export async function getPublishedCurriculumSample(limit = 30) {
   }).from(pedagogicalLessons)
     .leftJoin(pedagogicalReferentials, eq(pedagogicalLessons.referentialCode, pedagogicalReferentials.code))
     .where(eq(pedagogicalLessons.publicationStatus, 'published'))
-    .orderBy(sql`md5(${pedagogicalLessons.id}::text || current_date::text)`)
+     .orderBy(sql`md5(${pedagogicalLessons.id}::text || current_date::text || floor(extract(hour from current_timestamp) / 6)::text)`)
     .limit(Math.min(Math.max(limit, 1), 12));
 }
 
