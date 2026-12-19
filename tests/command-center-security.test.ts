@@ -5,7 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { claimCommandCenterMission, recordCommandCenterEvent } from '../src/db/commandCenterService.ts';
 import { createPool, db } from '../src/db/index.ts';
 import { auditLogs } from '../src/db/schema.ts';
-import { getSelfProfileMutationError } from '../src/lib/profileMutationPolicy.ts';
+import { getSelfProfileMutationError, isAiTutorAccessAllowed } from '../src/lib/profileMutationPolicy.ts';
 import { CONSENT_DEFINITIONS } from '../src/db/proSpaceService.ts';
 
 before(async () => {
@@ -74,4 +74,20 @@ test('all child-data and AI permissions default to denied until a parent opts in
   for (const consent of CONSENT_DEFINITIONS) {
     assert.equal(consent.defaultGranted, false, `Unexpected default grant for ${consent.scope}`);
   }
+});
+
+test('AI tutor authorization fails closed unless every required condition is true', () => {
+  const authorized = {
+    role: 'student',
+    familyLinked: true,
+    tutorAllowed: true,
+    aiTutorConsent: true,
+    dataProcessingConsent: true,
+  };
+  assert.equal(isAiTutorAccessAllowed(authorized), true);
+  assert.equal(isAiTutorAccessAllowed({ ...authorized, role: 'parent' }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...authorized, familyLinked: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...authorized, tutorAllowed: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...authorized, aiTutorConsent: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...authorized, dataProcessingConsent: false }), false);
 });
