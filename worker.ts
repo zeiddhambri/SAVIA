@@ -74,6 +74,7 @@ async function runCurriculumReviewAgent(task: AgentTask, agent: ReviewAgent): Pr
     })),
   }));
 
+  const input = `Revue ${agent} du catalogue publié. Analyse cet échantillon de contenus pédagogiques :\n${JSON.stringify(lessonContext)}\nRetourne des constats exploitables et des recommandations concrètes.`;
   const ai = getAiClient();
   const interaction = await ai.interactions.create({
     model: MODEL_NAME,
@@ -88,7 +89,7 @@ async function runCurriculumReviewAgent(task: AgentTask, agent: ReviewAgent): Pr
       'Distingue les défauts certains, les risques et les hypothèses. Chaque constat doit identifier la leçon concernée et proposer une correction concrète.',
       'Réponds en JSON strict avec summary, findings (array), priorities (array), humanReviewRequired (boolean).',
     ].join('\n'),
-    input: `Revue quotidienne ${agent} du catalogue publié. Analyse cet échantillon de contenus pédagogiques :\n${JSON.stringify(lessonContext)}\nRetourne des constats exploitables et des recommandations concrètes.`,
+    input,
     response_format: { type: 'text', mime_type: 'application/json' },
   });
 
@@ -106,6 +107,8 @@ async function runCurriculumReviewAgent(task: AgentTask, agent: ReviewAgent): Pr
     agent,
     model: MODEL_NAME,
     lessonsReviewed: lessons.length,
+    inputLengthChars: input.length,
+    outputLengthChars: raw.length,
     summary: String(parsed['summary']).slice(0, 4000),
     findings: parsed['findings'].slice(0, 30),
     priorities: Array.isArray(parsed['priorities']) ? parsed['priorities'].slice(0, 15) : [],
@@ -160,6 +163,15 @@ app.post('/internal/tick', async (_req, res) => {
           status: 'completed',
           agent: typeof result['agent'] === 'string' ? result['agent'] : undefined,
         });
+        console.info(JSON.stringify({
+          event: 'agent_task_completed',
+          taskId: task.id,
+          taskType: task.taskType,
+          agent: result['agent'] ?? null,
+          model: result['model'] ?? null,
+          inputLengthChars: result['inputLengthChars'] ?? 0,
+          outputLengthChars: result['outputLengthChars'] ?? 0,
+        }));
       } catch (error) {
         await failAgentTask(task, WORKER_ID, error);
         outcomes.push({ taskId: task.id, status: 'retry_scheduled_or_failed' });
