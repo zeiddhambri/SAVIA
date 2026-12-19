@@ -729,6 +729,19 @@ app.post('/api/pedagogy/admin/referentials', requireAuth, async (req: AuthReques
       return;
     }
 
+    const sourceUrlValue = typeof sourceUrl === 'string' ? sourceUrl.trim() : '';
+    let safeSourceUrl = '';
+    if (sourceUrlValue) {
+      try {
+        const parsedSourceUrl = new URL(sourceUrlValue);
+        if (parsedSourceUrl.protocol !== 'https:') throw new Error('HTTPS required');
+        safeSourceUrl = parsedSourceUrl.toString();
+      } catch {
+        res.status(400).json({ error: 'La source doit être une URL HTTPS valide.' });
+        return;
+      }
+    }
+
     const sourceDate = typeof sourcePublishedAt === 'string' && sourcePublishedAt.trim()
       ? new Date(sourcePublishedAt)
       : undefined;
@@ -751,7 +764,7 @@ app.post('/api/pedagogy/admin/referentials', requireAuth, async (req: AuthReques
       versionLabel: typeof versionLabel === 'string' ? versionLabel : 'v2.1',
       sourceTitle: typeof sourceTitle === 'string' ? sourceTitle : title,
       sourceReference,
-      sourceUrl: typeof sourceUrl === 'string' ? sourceUrl : '',
+      sourceUrl: safeSourceUrl,
       sourceAuthority: typeof sourceAuthority === 'string' ? sourceAuthority : 'Ministère de l’Éducation nationale',
       sourcePublishedAt: sourceDate,
       effectiveFromSchoolYear: typeof effectiveFromSchoolYear === 'string' ? effectiveFromSchoolYear : (typeof schoolYear === 'string' ? schoolYear : '2026-2027'),
