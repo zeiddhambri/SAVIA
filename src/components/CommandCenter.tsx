@@ -175,8 +175,8 @@ export function CommandCenter() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="Agents référencés" value="27" note="12 BUILD · 15 INTELLIGENCE" icon={Bot}/>
           <Metric label="Agents actifs" value="0" note="Activation désactivée par sécurité" icon={PauseCircle}/>
-          <Metric label="Missions en cours" value="0" note="Aucune mission exécutée" icon={Workflow}/>
-          <Metric label="Validations en attente" value="0" note="Aucune action à approuver" icon={CheckCircle2}/>
+          <Metric label="Missions enregistrées" value={String(missions.length)} note="Brouillons non exécutés" icon={Workflow}/>
+          <Metric label="Validations en attente" value={String(pendingApprovals.length)} note="Décision humaine requise" icon={CheckCircle2}/>
         </div>
         <div className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_1fr]">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
