@@ -2353,7 +2353,7 @@ app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequ
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
     if (!adminUser) return;
     const { title, description, agentId, team, priority } = req.body || {};
-    if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || typeof agentId !== 'string' || !/^[a-z-]{2,32}$/.test(agentId) || !['BUILD', 'INTELLIGENCE'].includes(team)) {
+    if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || typeof agentId !== 'string' || !COMMAND_CENTER_AGENTS[agentId] || !['BUILD', 'INTELLIGENCE'].includes(team) || COMMAND_CENTER_AGENTS[agentId].team !== team) {
       res.status(400).json({ error: 'Données de mission invalides.' }); return;
     }
     const id = 'mission-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
