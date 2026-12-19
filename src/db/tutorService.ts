@@ -750,9 +750,9 @@ export async function checkTutorExerciseAnswer(params: {
   }
 
   const expectedAnswer = exercise.correctAnswer;
-  const explanation = exercise.explanation || source.explanation || '';
+  const explanation = exercise.explanation || source?.explanation || '';
   const competencyTitle =
-    exercise.competencyTitle || source.conceptIdentified || sourceMessage.chapterTitle;
+    exercise.competencyTitle || source?.conceptIdentified || sourceMessage.chapterTitle;
   const competencyCode = exercise.competencyCode || `${sourceMessage.gradeCode}-IA`;
   const gradeCode = sourceMessage.gradeCode;
   const subjectName = sourceMessage.subjectName;
