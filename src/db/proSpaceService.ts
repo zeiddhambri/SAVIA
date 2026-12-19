@@ -565,6 +565,15 @@ export async function linkStudentAccountToChildByFamilyCode(
       throw new Error('Ce dossier familial est déjà rattaché à un autre compte élève.');
     }
 
+    const [studentProfile] = await tx
+      .select({ parentUserId: studentProfiles.parentUserId })
+      .from(studentProfiles)
+      .where(eq(studentProfiles.userId, studentUserId))
+      .limit(1);
+    if (studentProfile?.parentUserId && studentProfile.parentUserId !== child.parentUserId) {
+      throw new Error('Ce compte élève est déjà rattaché à une autre famille.');
+    }
+
     if (!child.linkedStudentUserId) {
       const [claimed] = await tx
         .update(parentChildren)
