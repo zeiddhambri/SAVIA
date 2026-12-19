@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { authFetch } from '../lib/firebase.ts';
 import {
   Activity, Bot, CheckCircle2, Clock3, Code2, GraduationCap, LockKeyhole,
   PauseCircle, ShieldCheck, Sparkles, Users, Workflow, ArrowRight,
 } from 'lucide-react';
 
 type Tab = 'overview' | 'agents' | 'missions' | 'approvals' | 'activity';
+
+
+type CommandEvent = { id: number; actorUserId: number | null; action: string; targetType: string; targetId: string; details: string; createdAt: string };
+function eventDetails(event: CommandEvent): Record<string, unknown> {
+  try { return JSON.parse(event.details) as Record<string, unknown>; } catch { return {}; }
+}
 
 const agents = [
   { id: 'commander', name: 'COMMANDER', team: 'BUILD', role: 'Orchestration et répartition des missions', level: 'L2', icon: Workflow },
@@ -42,7 +49,41 @@ function Metric({ label, value, note, icon: Icon }: { label: string; value: stri
 export function CommandCenter() {
   const [tab, setTab] = useState<Tab>('overview');
   const [team, setTeam] = useState<'ALL' | 'BUILD' | 'INTELLIGENCE'>('ALL');
+  const [events, setEvents] = useState<CommandEvent[]>([]);
+  const [apiError, setApiError] = useState('');
+  const [loading, setLoading] = useState(true);
   const visibleAgents = agents.filter((agent) => team === 'ALL' || agent.team === team);
+
+  const refreshEvents = async () => {
+    try {
+      const response = await authFetch('/api/admin/command-center');
+      if (!response.ok) throw new Error(response.status === 403 ? 'Accès administrateur requis.' : 'Chargement impossible.');
+      const payload = await response.json() as { events: CommandEvent[] };
+      setEvents(payload.events || []);
+      setApiError('');
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : 'Command Center indisponible.');
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => { void refreshEvents(); }, []);
+
+  const missions = useMemo(() => events.filter((event) => event.action === 'mission.created'), [events]);
+  const approvalRequests = useMemo(() => events.filter((event) => event.action === 'approval.requested'), [events]);
+  const decisions = useMemo(() => new Set(events.filter((event) => event.action === 'approval.decided').map((event) => event.targetId)), [events]);
+  const pendingApprovals = approvalRequests.filter((event) => !decisions.has(event.targetId));
+
+  const decideApproval = async (id: string, decision: 'approved' | 'rejected') => {
+    const response = await authFetch('/api/admin/command-center/approvals/' + encodeURIComponent(id) + '/decision', {
+      method: 'POST', body: JSON.stringify({ decision }),
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      setApiError(payload.error || 'La décision n’a pas pu être enregistrée.');
+      return;
+    }
+    await refreshEvents();
+  };
 
   return <div className="min-h-screen bg-[#F5F3EC] px-4 py-8 sm:px-6 lg:px-8">
     <div className="mx-auto max-w-7xl">
@@ -88,11 +129,14 @@ export function CommandCenter() {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visibleAgents.map((agent) => { const Icon = agent.icon; return <article key={agent.id} className="rounded-xl border border-slate-200 p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="rounded-xl bg-slate-100 p-2.5 text-slate-600"><Icon size={19}/></span><div><h3 className="font-extrabold text-slate-900">{agent.name}</h3><p className="text-[10px] font-bold tracking-wider text-slate-400">{agent.team}</p></div></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">INACTIF</span></div><p className="mt-3 min-h-10 text-sm text-slate-600">{agent.role}</p><div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs"><span className="text-slate-500">Niveau d’accès</span><span className="font-extrabold text-violet-700">{agent.level}</span></div></article>; })}</div>
       </section>}
 
-      {tab === 'missions' && <EmptyState icon={Workflow} title="Aucune mission exécutée" text="Le moteur de missions n’est pas encore branché. Cette interface ne déclenche aucun appel IA ni aucune modification du dépôt."/>}
-      {tab === 'approvals' && <EmptyState icon={LockKeyhole} title="Aucune validation en attente" text="Les demandes de fusion, de migration, de publication et de déploiement seront présentées ici après mise en place du workflow sécurisé."/>}
-      {tab === 'activity' && <EmptyState icon={Clock3} title="Journal d’activité non initialisé" text="Le journal persistant sera alimenté par les événements serveur. Aucun événement fictif n’est affiché."/>}
+      {apiError && <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{apiError}</div>}
+      {loading && <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Chargement des événements sécurisés…</div>}
 
-      <div className="mt-6 flex items-start gap-3 rounded-xl border border-slate-200 bg-white/70 p-4 text-xs leading-5 text-slate-500"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-600"/><p><strong className="text-slate-700">Transparence :</strong> cette première livraison est une interface de pilotage en mode lecture seule. Les agents, missions, validations et journaux ne sont pas encore persistés en base et aucun agent IA n’est activé.</p></div>
+      {tab === 'missions' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-pro text-xl font-extrabold text-slate-900">Missions enregistrées</h2><p className="mb-4 mt-1 text-sm text-slate-500">Les missions sont persistées en base au statut brouillon. Leur exécution est volontairement désactivée.</p>{missions.length === 0 ? <EmptyState icon={Workflow} title="Aucune mission enregistrée" text="Les missions créées via l’API sécurisée apparaîtront ici."/> : <div className="space-y-3">{missions.map((event) => { const d=eventDetails(event); return <article key={event.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900">{String(d.title || event.targetId)}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">BROUILLON · NON EXÉCUTÉE</span></div><p className="mt-2 text-sm text-slate-600">{String(d.description || '')}</p><p className="mt-3 text-xs text-slate-400">Agent : {String(d.agentId || 'non défini')} · Équipe : {String(d.team || '—')} · {new Date(event.createdAt).toLocaleString()}</p></article>; })}</div>}</section>}
+      {tab === 'approvals' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-pro text-xl font-extrabold text-slate-900">Validations humaines</h2><p className="mb-4 mt-1 text-sm text-slate-500">Une décision est journalisée. Elle ne déclenche jamais automatiquement la fusion, la migration ou le déploiement.</p>{pendingApprovals.length === 0 ? <EmptyState icon={LockKeyhole} title="Aucune validation en attente" text="Les demandes de validation apparaîtront ici."/> : <div className="space-y-3">{pendingApprovals.map((event) => { const d=eventDetails(event); return <article key={event.id} className="rounded-xl border border-amber-200 bg-amber-50/40 p-4"><h3 className="font-bold text-slate-900">{String(d.title || event.targetId)}</h3><p className="mt-2 text-sm text-slate-600">{String(d.description || '')}</p><p className="mt-2 text-xs text-slate-500">Type : {String(d.actionType || '—')} · Référence : {String(d.targetRef || '—')}</p><div className="mt-4 flex gap-2"><button onClick={() => void decideApproval(event.targetId,'approved')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approuver</button><button onClick={() => void decideApproval(event.targetId,'rejected')} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700">Rejeter</button></div></article>; })}</div>}</section>}
+      {tab === 'activity' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-pro text-xl font-extrabold text-slate-900">Journal d’activité</h2><button onClick={() => void refreshEvents()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Actualiser</button></div>{events.length === 0 ? <EmptyState icon={Clock3} title="Aucun événement enregistré" text="Les opérations du Command Center apparaîtront ici."/> : <div className="mt-4 divide-y divide-slate-100">{events.map((event) => <div key={event.id} className="py-3"><div className="flex flex-wrap justify-between gap-2"><span className="text-sm font-bold text-slate-800">{event.action}</span><span className="text-xs text-slate-400">{new Date(event.createdAt).toLocaleString()}</span></div><p className="mt-1 text-xs text-slate-500">Référence : {event.targetId} · Administrateur ID : {event.actorUserId ?? '—'}</p></div>)}</div>}</section>}
+
+      <div className="mt-6 flex items-start gap-3 rounded-xl border border-slate-200 bg-white/70 p-4 text-xs leading-5 text-slate-500"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-600"/><p><strong className="text-slate-700">Transparence :</strong> les missions et validations sont désormais persistées dans le journal d’audit existant. Les décisions sont traçables, mais ne lancent aucune opération technique. Aucun agent IA n’est activé.</p></div>
     </div>
   </div>;
 }
