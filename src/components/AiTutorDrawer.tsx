@@ -412,15 +412,8 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         method: 'POST',
         headers,
         body: JSON.stringify({
-          gradeCode: context.gradeCode,
-          subjectName: context.subjectName,
-          chapterTitle: context.chapterTitle,
-          competencyCode: exercise.competencyCode,
-          competencyTitle: exercise.competencyTitle,
           prompt: exercise.prompt,
-          expectedAnswer: exercise.correctAnswer,
           studentAnswer: answerToCheck,
-          explanation: exercise.explanation,
         }),
       });
       const data = await res.json();
