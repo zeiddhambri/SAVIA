@@ -6,6 +6,7 @@ import { claimCommandCenterMission, recordCommandCenterEvent } from '../src/db/c
 import { createPool, db } from '../src/db/index.ts';
 import { auditLogs } from '../src/db/schema.ts';
 import { getSelfProfileMutationError } from '../src/lib/profileMutationPolicy.ts';
+import { CONSENT_DEFINITIONS } from '../src/db/proSpaceService.ts';
 
 before(async () => {
   // This suite creates and writes audit rows. Refuse to run unless the caller
@@ -66,4 +67,11 @@ test('self-service profile policy rejects role escalation and consent self-attes
   );
   assert.equal(getSelfProfileMutationError('student', { gradeCode: 'CE2' }), null);
   assert.equal(getSelfProfileMutationError('student', { role: 'student' }), null);
+});
+
+test('all child-data and AI permissions default to denied until a parent opts in', () => {
+  assert.equal(CONSENT_DEFINITIONS.length, 4);
+  for (const consent of CONSENT_DEFINITIONS) {
+    assert.equal(consent.defaultGranted, false, `Unexpected default grant for ${consent.scope}`);
+  }
 });
