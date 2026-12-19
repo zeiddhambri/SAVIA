@@ -2382,6 +2382,7 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
     if (!profile || profile.team !== details.team) { res.status(400).json({ error: 'Agent ou équipe non autorisé.' }); return; }
     if (typeof details.title !== 'string' || typeof details.description !== 'string' || details.description.length > 2000) { res.status(400).json({ error: 'Contenu de mission invalide.' }); return; }
     if (containsPromptInjection(details.title + '\\n' + details.description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
+    if (detectMinorSafetyIssue(details.title + ' ' + details.description)) { res.status(400).json({ error: 'Ne saisis aucune donnée personnelle, coordonnée ou information privée d’élève dans une mission du Command Center.' }); return; }
     if (events.some((event) => event.targetId === req.params.id && ['mission.started', 'mission.completed', 'mission.failed'].includes(event.action))) {
       res.status(409).json({ error: 'Cette mission a déjà été lancée ou clôturée.' }); return;
     }
