@@ -727,6 +727,7 @@ export async function checkTutorExerciseAnswer(params: {
   const exercise = source?.interactiveExercise;
   if (
     !sourceMessage ||
+    !source ||
     !exercise?.hasExercise ||
     exercise.prompt !== params.prompt ||
     typeof exercise.correctAnswer !== 'string' ||
