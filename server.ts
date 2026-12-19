@@ -96,7 +96,7 @@ import {
 } from './src/db/commercialService.ts';
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
-import { decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { claimCommandCenterMission, decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -198,13 +198,19 @@ app.get('/api/account/me', requireAuth, async (req: AuthRequest, res) => {
 app.patch('/api/account/profile', requireAuth, async (req: AuthRequest, res) => {
   try {
     const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
-    const { role, gradeCode, displayName, parentalConsentVerified, weeklyGoalMinutes, specialties } =
-      req.body || {};
+    const profileInput = req.body || {};
+    if (profileInput.role !== undefined && profileInput.role !== user.role) {
+      res.status(403).json({ error: 'Le changement de rôle nécessite une validation administrative.' });
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(profileInput, 'parentalConsentVerified')) {
+      res.status(403).json({ error: 'Le statut de consentement parental ne peut pas être modifié depuis le profil.' });
+      return;
+    }
+    const { gradeCode, displayName, weeklyGoalMinutes, specialties } = profileInput;
     await updateUserRoleAndGrade(user.id, {
-      role,
       gradeCode,
       displayName,
-      parentalConsentVerified,
       weeklyGoalMinutes,
       specialties,
     });
@@ -2385,10 +2391,19 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
     if (typeof details.title !== 'string' || typeof details.description !== 'string' || details.description.length > 2000) { res.status(400).json({ error: 'Contenu de mission invalide.' }); return; }
     if (containsPromptInjection(details.title + '\\n' + details.description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
     if (detectMinorSafetyIssue(details.title + ' ' + details.description)) { res.status(400).json({ error: 'Ne saisis aucune donnée personnelle, coordonnée ou information privée d’élève dans une mission du Command Center.' }); return; }
-    if (events.some((event) => event.targetId === req.params.id && ['mission.started', 'mission.completed', 'mission.failed'].includes(event.action))) {
-      res.status(409).json({ error: 'Cette mission a déjà été lancée ou clôturée.' }); return;
+    const claim = await claimCommandCenterMission({
+      targetId: req.params.id,
+      actorUserId: adminUser.id,
+      agentId: profile.id,
+    });
+    if (claim.status === 'not_found') {
+      res.status(404).json({ error: 'Mission introuvable.' });
+      return;
     }
-    await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.started', targetId: req.params.id, details: { agentId: profile.id, executionMode: 'text-only', toolsEnabled: false } });
+    if (claim.status === 'already_started') {
+      res.status(409).json({ error: 'Cette mission a déjà été lancée ou clôturée.' });
+      return;
+    }
     try {
       let curriculumContext = '';
       const missionGrade = typeof details.gradeCode === 'string' ? details.gradeCode : 'CP';
