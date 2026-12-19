@@ -8,6 +8,7 @@ import {
   Map,
   ShieldCheck,
   Sparkles,
+  Medal,
   Star,
   Target,
   Trophy,
@@ -162,6 +163,86 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
         </div>
       </div>
 
+      <div className="rounded-[24px] border border-[#6256D9]/15 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6256D9]">Tes missions du jour</p>
+            <h3 className="mt-1 font-display text-lg font-bold text-[#1E1B3A]">Trois petites victoires t’attendent</h3>
+            <p className="mt-1 text-xs text-[#1E1B3A]/60">Chaque mission accompagne tes apprentissages et te rapproche de nouvelles récompenses.</p>
+          </div>
+          <button onClick={() => onOpenChapter(recommendedChapter.slug)} className="inline-flex items-center gap-2 rounded-full bg-[#241B59] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#4034A0]">
+            Continuer <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+        {!gameStatsLoaded ? (
+          <p className="text-sm text-[#1E1B3A]/60">Préparation de tes missions…</p>
+        ) : !gameStats?.dailyMissions?.length ? (
+          <p className="rounded-xl bg-[#FAF9FE] p-4 text-sm text-[#1E1B3A]/65">Tes prochaines missions apparaîtront ici. En attendant, commence une leçon pour faire progresser ton aventure.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {gameStats.dailyMissions.map((mission) => {
+              const percent = Math.min(100, Math.round((mission.progressCount / Math.max(1, mission.targetCount)) * 100));
+              return (
+                <div key={mission.missionCode} className={`rounded-2xl border p-4 space-y-3 ${mission.completed ? 'border-[#46C7A5]/50 bg-[#E8F9F3]' : 'border-[#6256D9]/10 bg-[#FAF9FE]'}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6256D9]">Mission {mission.slotIndex}</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#B56900]"><Star className="h-3.5 w-3.5 fill-current" /> +{mission.rewardStars}</span>
+                  </div>
+                  <div>
+                    <h4 className="font-display font-bold text-sm text-[#1E1B3A]">{mission.title}</h4>
+                    <p className="mt-1 text-xs leading-relaxed text-[#1E1B3A]/65">{mission.description}</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="h-2 overflow-hidden rounded-full bg-white border border-[#6256D9]/10">
+                      <div className="h-full rounded-full bg-gradient-to-r from-[#46C7A5] to-[#6256D9] transition-all" style={{ width: percent + '%' }} />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-[#1E1B3A]/60">
+                      <span>{mission.progressCount}/{mission.targetCount} étapes</span>
+                      <span>{mission.completed ? 'Mission accomplie' : percent + '% terminé'}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-[24px] border border-amber-300/40 bg-gradient-to-br from-[#FFF9E9] to-[#FFF0C9] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800">Collection de badges</p>
+            <h3 className="mt-1 font-display text-lg font-bold text-[#1E1B3A]">Tes exploits prennent forme</h3>
+          </div>
+          <Medal className="h-7 w-7 text-amber-600" />
+        </div>
+        {!gameStatsLoaded ? (
+          <p className="text-sm text-[#5D4720]/70">Chargement de ta collection…</p>
+        ) : !gameStats?.badges?.length ? (
+          <p className="text-sm text-[#5D4720]/70">Tes premiers badges se débloqueront au fil de tes apprentissages.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {gameStats.badges.slice(0, 6).map((badge) => {
+              const percent = Math.min(100, Math.round((badge.progressCurrent / Math.max(1, badge.progressTarget)) * 100));
+              return (
+                <div key={badge.code} className="rounded-xl border border-amber-900/10 bg-white/75 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Medal className={`h-5 w-5 ${badge.unlocked ? 'text-amber-500' : 'text-slate-300'}`} />
+                    <span className={`text-[10px] font-bold ${badge.unlocked ? 'text-[#0E7C61]' : 'text-[#8A6A2D]'}`}>{badge.unlocked ? 'Débloqué' : '+' + badge.rewardStars + ' ⭐'}</span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold text-[#1E1B3A]">{badge.title}</p>
+                  <p className="mt-1 min-h-8 text-[11px] leading-relaxed text-[#1E1B3A]/60">{badge.description}</p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-100">
+                    <div className="h-full rounded-full bg-amber-400" style={{ width: (badge.unlocked ? 100 : percent) + '%' }} />
+                  </div>
+                  <p className="mt-1 text-[10px] text-[#8A6A2D]">{badge.progressCurrent}/{badge.progressTarget} progrès</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       <div className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -185,7 +266,7 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
                 <div className={'bg-gradient-to-br ' + world.tone + ' p-4 text-white'}>
                   <div className="flex items-center justify-between">
                     <span className="rounded-full bg-white/20 px-2 py-1 text-[10px] font-bold">ZONE 0{index + 1}</span>
-                    <Icon className="h-7 w-7 transition group-hover:scale-110" />
+                    <Icon className="h-7 w-7" />
                   </div>
                   <p className="mt-5 font-display text-lg font-extrabold">{world.name}</p>
                   <p className="text-[11px] text-white/80">{world.subject}</p>
