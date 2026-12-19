@@ -10,6 +10,7 @@ import {
   getAgentTaskQueueSnapshot,
   getCurriculumCoverageSnapshot,
   getPublishedCurriculumSample,
+  recordWorkerHeartbeat,
   type AgentTask,
 } from './src/db/agentWorkerService.ts';
 
@@ -108,6 +109,7 @@ app.get('/healthz', (_req, res) => {
 // invocation disabled and roles/run.invoker granted only to the Scheduler SA.
 app.post('/internal/tick', async (_req, res) => {
   try {
+    await recordWorkerHeartbeat(WORKER_ID);
     const scheduled = await enqueueScheduledAgentTasks();
     const outcomes: Array<{ taskId: number; status: string; agent?: string }> = [];
 
