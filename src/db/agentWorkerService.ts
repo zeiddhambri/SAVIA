@@ -19,6 +19,16 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
       payloadJson: { scope: 'published_lessons' },
     },
     {
+      dedupeKey: `assessment-quality:${day}`,
+      taskType: 'assessment_quality_scan',
+      payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
+    },
+    {
+      dedupeKey: `accessibility-quality:${day}`,
+      taskType: 'accessibility_content_scan',
+      payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
+    },
+    {
       dedupeKey: `fleet-health:${day}:${hourSlot}`,
       taskType: 'agent_fleet_health',
       payloadJson: { scope: 'queue_status' },
