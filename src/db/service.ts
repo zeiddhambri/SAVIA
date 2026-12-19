@@ -267,32 +267,18 @@ export async function getFullAccountBundle(uid: string) {
 export async function updateUserRoleAndGrade(
   userId: number,
   payload: {
-    role?: string;
     gradeCode?: string;
     displayName?: string;
-    parentalConsentVerified?: boolean;
     weeklyGoalMinutes?: number;
     specialties?: string[];
   },
 ) {
   try {
-    const [existingUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    const selfAssignableRoles = ['student', 'parent', 'teacher'];
-    const allowedRoles =
-      existingUser?.role === 'admin'
-        ? ['student', 'parent', 'teacher', 'content_manager', 'admin']
-        : selfAssignableRoles;
     const gradeMeta = GRADES.find((g) => g.code === payload.gradeCode);
 
     const userUpdates: Record<string, unknown> = { updatedAt: new Date() };
-    if (payload.role && allowedRoles.includes(payload.role)) {
-      userUpdates.role = payload.role;
-    }
     if (payload.displayName && payload.displayName.trim().length > 1) {
       userUpdates.displayName = payload.displayName.trim().slice(0, 80);
-    }
-    if (typeof payload.parentalConsentVerified === 'boolean') {
-      userUpdates.parentalConsentVerified = payload.parentalConsentVerified;
     }
     if (gradeMeta) {
       userUpdates.preferredCycle = gradeMeta.cycle;
@@ -319,19 +305,12 @@ export async function updateUserRoleAndGrade(
       await db.update(studentProfiles).set(spUpdates).where(eq(studentProfiles.userId, userId));
     }
 
-    if (payload.role === 'parent') {
-      await db.insert(parentProfiles).values({ userId }).onConflictDoNothing();
-    }
-    if (payload.role === 'teacher') {
-      await db.insert(teacherProfiles).values({ userId }).onConflictDoNothing();
-    }
-
     await db.insert(auditLogs).values({
       actorUserId: userId,
       action: 'PROFILE_UPDATE',
       targetType: 'users',
       targetId: String(userId),
-      details: `Mise à jour profil (${payload.role ?? 'inchangé'}, classe ${payload.gradeCode ?? 'inchangée'})`,
+      details: `Mise à jour des informations de profil (classe ${payload.gradeCode ?? 'inchangée'})`,
     });
 
     return updatedUser;
