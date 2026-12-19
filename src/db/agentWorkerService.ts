@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
-import { agentTasks, pedagogicalLessons } from './schema.ts';
+import { agentTasks, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
 
 export type AgentTask = typeof agentTasks.$inferSelect;
 
@@ -127,6 +127,14 @@ export async function failAgentTask(task: AgentTask, workerId: string, error: un
 
 export async function getPublishedCurriculumSample(limit = 30) {
   return db.select({
+    referentialCode: pedagogicalLessons.referentialCode,
+    referentialTitle: pedagogicalReferentials.title,
+    sourceReference: pedagogicalReferentials.sourceReference,
+    sourceUrl: pedagogicalReferentials.sourceUrl,
+    sourceAuthority: pedagogicalReferentials.sourceAuthority,
+    effectiveFromSchoolYear: pedagogicalReferentials.effectiveFromSchoolYear,
+    effectiveToSchoolYear: pedagogicalReferentials.effectiveToSchoolYear,
+    verificationStatus: pedagogicalReferentials.verificationStatus,
     gradeCode: pedagogicalLessons.gradeCode,
     subjectCode: pedagogicalLessons.subjectCode,
     subjectLabel: pedagogicalLessons.subjectLabel,
@@ -144,6 +152,7 @@ export async function getPublishedCurriculumSample(limit = 30) {
     masterySummary: pedagogicalLessons.masterySummaryJson,
     tunisiaAdaptationNote: pedagogicalLessons.tunisiaAdaptationNote,
   }).from(pedagogicalLessons)
+    .leftJoin(pedagogicalReferentials, eq(pedagogicalLessons.referentialCode, pedagogicalReferentials.code))
     .where(eq(pedagogicalLessons.publicationStatus, 'published'))
     .orderBy(sql`md5(${pedagogicalLessons.id}::text || current_date::text)`)
     .limit(Math.min(Math.max(limit, 1), 12));
