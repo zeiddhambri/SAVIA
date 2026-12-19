@@ -6,7 +6,7 @@ set -euo pipefail
 : "${ARTIFACT_IMAGE:?Set ARTIFACT_IMAGE, e.g. REGION-docker.pkg.dev/PROJECT/REPOSITORY/savia-worker:VERSION}"
 : "${WORKER_RUNTIME_SA:?Set WORKER_RUNTIME_SA}"
 : "${SQL_HOST:?Set SQL_HOST}"
-: "${SQL_WORKER_USER:?Set SQL_WORKER_USER (least-privilege DB role)}"
+SQL_WORKER_USER="${SQL_WORKER_USER:-savia_agent_worker}"
 : "${SQL_DB_NAME:?Set SQL_DB_NAME}"
 : "${SQL_WORKER_PASSWORD_SECRET:?Set SQL_WORKER_PASSWORD_SECRET (Secret Manager secret name)}"
 : "${GEMINI_API_KEY_SECRET:?Set GEMINI_API_KEY_SECRET (Secret Manager secret name)}"
