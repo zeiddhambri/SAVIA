@@ -2,7 +2,7 @@
 /** SAVIA investor-demo preflight. Default checks public API and AI configuration. --live-ai makes real Gemini calls. */
 const args = process.argv.slice(2);
 const baseArg = args.find((arg) => arg.startsWith('--url='));
-const baseUrl = (baseArg ? baseArg.slice(6) : process.env.SAVIA_URL || 'http://localhost:3000').replace(/\\/$/, '');
+const baseUrl = (baseArg ? baseArg.slice(6) : process.env.SAVIA_URL || 'http://localhost:3000').replace(/\/$/, '');
 const liveAi = args.includes('--live-ai');
 const timeoutMs = Number(process.env.SAVIA_SMOKE_TIMEOUT_MS || 15000);
 const results = [];
