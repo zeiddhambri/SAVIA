@@ -54,6 +54,19 @@ Use separate service accounts and database identities:
 - Worker database role: read only published lesson records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
 - Scheduler identity: no database or Gemini access; only `roles/run.invoker` on the worker Cloud Run service.
 
+The least-privilege IAM helper binds the runtime identity only to the two named secrets and grants the Scheduler identity `roles/run.invoker` only on the worker service. Review it in dry-run mode first:
+
+```bash
+export PROJECT_ID=...
+export REGION=...
+export WORKER_RUNTIME_SA=...
+export SCHEDULER_SERVICE_ACCOUNT=...
+export SQL_WORKER_PASSWORD_SECRET=...
+export GEMINI_API_KEY_SECRET=...
+DRY_RUN=1 bash infra/gcp/setup-worker-iam.sh
+DRY_RUN=0 bash infra/gcp/setup-worker-iam.sh
+```
+
 Grant secret access at the individual secret level, not project-wide. Do not grant Owner, Editor or broad service-account impersonation roles.
 
 ## Deploy worker
