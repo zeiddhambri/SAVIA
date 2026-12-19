@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { claimCommandCenterMission, recordCommandCenterEvent } from '../src/db/commandCenterService.ts';
 import { createPool, db } from '../src/db/index.ts';
 import { auditLogs } from '../src/db/schema.ts';
-import { getSelfProfileMutationError } from '../src/lib/profileMutationPolicy.ts';
+import { getSelfProfileMutationError, isAiTutorAccessAllowed } from '../src/lib/profileMutationPolicy.ts';
 
 before(async () => {
   await db.execute(sql`CREATE TABLE IF NOT EXISTS audit_logs (
@@ -60,4 +60,20 @@ test('self-service profile policy rejects role escalation and consent self-attes
   );
   assert.equal(getSelfProfileMutationError('student', { gradeCode: 'CE2' }), null);
   assert.equal(getSelfProfileMutationError('student', { role: 'student' }), null);
+});
+
+test('student AI tutor access requires a family link, parent toggle and explicit consent', () => {
+  const allowed = {
+    role: 'student',
+    familyLinked: true,
+    tutorAllowed: true,
+    aiTutorConsent: true,
+    dataProcessingConsent: true,
+  };
+  assert.equal(isAiTutorAccessAllowed(allowed), true);
+  assert.equal(isAiTutorAccessAllowed({ ...allowed, familyLinked: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...allowed, tutorAllowed: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...allowed, aiTutorConsent: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...allowed, dataProcessingConsent: false }), false);
+  assert.equal(isAiTutorAccessAllowed({ ...allowed, role: 'parent' }), false);
 });
