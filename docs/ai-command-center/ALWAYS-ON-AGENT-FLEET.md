@@ -34,7 +34,7 @@ Cloud Scheduler invokes the worker once per minute. Cloud Run keeps at least one
 | PEDAGO_QUALITY | Every 6 hours | Review up to twelve published lessons for objectives, prerequisites, progression and age fit | Findings only |
 | ASSESSMENT_QUALITY | Every 6 hours | Review exercise validity, expected answers, corrections and assessment criteria | Findings only |
 | ACCESSIBILITY | Every 6 hours | Review readability, cognitive load, inclusion and accessible activity design | Findings only |
-| CURRICULUM_DATA | Daily | Snapshot published lesson coverage by grade and subject | Aggregate snapshot |
+| CURRICULUM_DATA | Daily | Snapshot published lesson coverage by grade and subject | Aggregate snapshot |\n| OFFICIAL_SOURCE_WATCH | Daily | Hash-check an allowlist of official Ministry/Eduscol curriculum and homologation pages | Source-change alerts only |
 | FLEET_MONITOR | Every 6 hours | Monitor queue state and backlog | Aggregate snapshot |
 
 No agent receives student names, account IDs, grades linked to an identifiable child, private tutoring conversations, parent messages, payment records or credentials. No agent can publish content, alter a grade, message a family, change permissions, deploy code or access GitHub.
@@ -78,7 +78,7 @@ Official alignment claims must be backed by a referenced source, curriculum vers
 
 ## Cost model
 
-The worker's minimum-one-instance setting creates a continuous Cloud Run baseline cost. Gemini spend is bounded by three specialist reviews every six hours (up to twelve Gemini calls per day), each using a rotating sample of up to twelve published lessons, and a maximum three-attempt retry policy. The coverage snapshot and fleet monitor do not call Gemini. Completed and failed task rows are retained for 60 days. Before production activation, configure Google Cloud budgets, Gemini quotas and alerting. Revisit min-instance settings if the required availability target does not justify the always-warm cost.
+The worker's minimum-one-instance setting creates a continuous Cloud Run baseline cost. Gemini spend is bounded by three specialist reviews every six hours (up to twelve Gemini calls per day), each using a rotating sample of up to twelve published lessons, and a maximum three-attempt retry policy. The coverage snapshot, official-source watch and fleet monitor do not call Gemini. Completed and failed task rows are retained for 60 days. Before production activation, configure Google Cloud budgets, Gemini quotas and alerting. Revisit min-instance settings if the required availability target does not justify the always-warm cost.
 
 ## Current implementation boundary
 
