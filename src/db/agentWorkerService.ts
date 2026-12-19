@@ -11,7 +11,7 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
     {
       dedupeKey: `curriculum-quality:${day}`,
       taskType: 'curriculum_quality_scan',
-      payloadJson: { scope: 'published_lessons', sampleLimit: 30 },
+      payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
     },
     {
       dedupeKey: `curriculum-coverage:${day}`,
