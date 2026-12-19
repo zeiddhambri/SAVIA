@@ -70,6 +70,7 @@ import {
   recordStudyActivity,
   sendSecureParentTeacherMessage,
   updateParentConsentGranular,
+  canStudentUseAiTutor,
 } from './src/db/proSpaceService.ts';
 import {
   generateCampusAiExamMock,
@@ -1184,10 +1185,8 @@ app.post('/api/ai/tutor/exercise-check', async (req, res) => {
 });
 
 // SAVIA IA — Tuteur Pédagogique Intelligent (6 modes, adaptatif, ancré dans Cloud SQL)
-app.post('/api/ai/tutor', async (req, res) => {
-  const clientIp = req.ip || 'anonymous';
-  const authInfo = await optionalUid(req);
-  const rateKey = authInfo ? `uid:${authInfo.uid}` : `ip:${clientIp}`;
+app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
+  const rateKey = `uid:${req.user!.uid}`;
 
   if (!checkAiRateLimit(rateKey)) {
     res.status(429).json({
@@ -1232,6 +1231,17 @@ app.post('/api/ai/tutor', async (req, res) => {
     return;
   }
 
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    if (user.role !== 'student') {
+      res.status(403).json({ error: 'Le tuteur IA est réservé aux comptes élèves autorisés.' });
+      return;
+    }
+    if (!(await canStudentUseAiTutor(user.id))) {
+      res.status(403).json({ error: 'L’accès au tuteur IA nécessite un rattachement familial et les autorisations parentales explicites correspondantes.' });
+      return;
+    }
+
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
@@ -1242,8 +1252,6 @@ app.post('/api/ai/tutor', async (req, res) => {
     return;
   }
 
-  try {
-    const user = authInfo ? await getOrCreateUserAccount(authInfo.uid, authInfo.email) : null;
     const safeGender = companionGender === 'boy' ? 'boy' : 'girl';
     const normalizedMode = normalizeTutorMode(mode);
     const safeDifficulty =
@@ -1288,6 +1296,7 @@ app.post('/api/ai/tutor', async (req, res) => {
       error:
         'SAVIA IA rencontre un ralentissement temporaire. Tu peux continuer tes exercices et fiches de révision sans interruption.',
     });
+  }
   }
 });
 
