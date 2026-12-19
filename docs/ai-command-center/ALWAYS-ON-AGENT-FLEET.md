@@ -21,7 +21,8 @@ Private Cloud Run service: savia-agent-worker (min instances = 1)
         |
         +--> Gemini API (server-side secret only)
         |
-        +--> task results and audit-friendly status in agent_tasks\n        +--> per-instance worker heartbeat for liveness monitoring
+        +--> task results and audit-friendly status in agent_tasks
+        +--> per-instance worker heartbeat for liveness monitoring
 ```
 
 Cloud Scheduler invokes the worker once per minute. Cloud Run keeps at least one worker instance warm. The worker is event-driven, not an unrestricted agent loop: it wakes for a bounded tick, claims durable work, performs only allow-listed tasks and exits the request. This provides 24/7 service availability without allowing an unbounded model loop.
@@ -30,7 +31,9 @@ Cloud Scheduler invokes the worker once per minute. Cloud Run keeps at least one
 
 | Agent | Cadence | Scope | Writes |
 |---|---|---|---|
-| PEDAGO_QUALITY | Daily | Review up to twelve published lessons for objectives, prerequisites, progression and age fit | Findings only |\n| ASSESSMENT_QUALITY | Daily | Review exercise validity, expected answers, corrections and assessment criteria | Findings only |\n| ACCESSIBILITY | Daily | Review readability, cognitive load, inclusion and accessible activity design | Findings only |
+| PEDAGO_QUALITY | Daily | Review up to twelve published lessons for objectives, prerequisites, progression and age fit | Findings only |
+| ASSESSMENT_QUALITY | Daily | Review exercise validity, expected answers, corrections and assessment criteria | Findings only |
+| ACCESSIBILITY | Daily | Review readability, cognitive load, inclusion and accessible activity design | Findings only |
 | CURRICULUM_DATA | Daily | Snapshot published lesson coverage by grade and subject | Aggregate snapshot |
 | FLEET_MONITOR | Every 6 hours | Monitor queue state and backlog | Aggregate snapshot |
 
