@@ -2,6 +2,10 @@
 
 This runbook provisions the private worker infrastructure. All scripts default to dry-run mode.
 
+## Queue and authentication design
+
+SAVIA uses the PostgreSQL `agent_tasks` table as the durable work queue and Cloud Scheduler as a one-minute OIDC trigger. Cloud Tasks is not part of this design. There is no shared worker HTTP secret: Cloud Run IAM validates the Scheduler service-account identity, and the worker reads only its two named Secret Manager secrets (Gemini key and dedicated DB password).
+
 ## Required variables
 
 ### Deployment
