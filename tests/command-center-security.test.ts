@@ -5,7 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { claimCommandCenterMission, recordCommandCenterEvent } from '../src/db/commandCenterService.ts';
 import { createPool, db } from '../src/db/index.ts';
 import { auditLogs } from '../src/db/schema.ts';
-import { getSelfProfileMutationError, isAiTutorAccessAllowed } from '../src/lib/profileMutationPolicy.ts';
+import { getSelfProfileMutationError, isAiTutorAccessAllowed, isExplicitParentalConsent } from '../src/lib/profileMutationPolicy.ts';
 import { CONSENT_DEFINITIONS } from '../src/db/proSpaceService.ts';
 
 before(async () => {
@@ -90,4 +90,11 @@ test('AI tutor authorization fails closed unless every required condition is tru
   assert.equal(isAiTutorAccessAllowed({ ...authorized, tutorAllowed: false }), false);
   assert.equal(isAiTutorAccessAllowed({ ...authorized, aiTutorConsent: false }), false);
   assert.equal(isAiTutorAccessAllowed({ ...authorized, dataProcessingConsent: false }), false);
+});
+
+test('legacy and system-default consent records never count as explicit parental consent', () => {
+  assert.equal(isExplicitParentalConsent({ granted: true, consentSource: 'legacy_unknown' }), false);
+  assert.equal(isExplicitParentalConsent({ granted: true, consentSource: 'system_default' }), false);
+  assert.equal(isExplicitParentalConsent({ granted: false, consentSource: 'parent_action' }), false);
+  assert.equal(isExplicitParentalConsent({ granted: true, consentSource: 'parent_action' }), true);
 });
