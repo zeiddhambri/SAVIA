@@ -96,7 +96,7 @@ import {
 } from './src/db/commercialService.ts';
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
-import { listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { decideCommandCenterApproval, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -2427,17 +2427,19 @@ app.post('/api/admin/command-center/approvals/:id/decision', requireAuth, async 
     if (!adminUser) return;
     const { decision, comment } = req.body || {};
     if (!['approved', 'rejected'].includes(decision) || (comment !== undefined && (typeof comment !== 'string' || comment.length > 1000))) {
-      res.status(400).json({ error: 'Décision invalide.' }); return;
+      res.status(400).json({ error: 'Décision invalide.' });
+      return;
     }
-    const events = await listCommandCenterEvents(200);
-    const request = events.find((event) => event.targetId === req.params.id && event.action === 'approval.requested');
-    if (!request) { res.status(404).json({ error: 'Demande de validation introuvable.' }); return; }
-    if (request.actorUserId === adminUser.id) { res.status(403).json({ error: 'Une autre personne administratrice doit valider cette demande.' }); return; }
-    if (events.some((event) => event.targetId === req.params.id && event.action === 'approval.decided')) {
-      res.status(409).json({ error: 'Cette demande a déjà fait l’objet d’une décision.' }); return;
-    }
-    const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'approval.decided', targetId: req.params.id, details: { decision, comment: typeof comment === 'string' ? comment.trim() : '', executionTriggered: false } });
-    res.json({ decision: event, executionTriggered: false });
+    const result = await decideCommandCenterApproval({
+      targetId: req.params.id,
+      actorUserId: adminUser.id,
+      decision,
+      comment: typeof comment === 'string' ? comment.trim() : '',
+    });
+    if (result.status === 'not_found') { res.status(404).json({ error: 'Demande de validation introuvable.' }); return; }
+    if (result.status === 'requester_cannot_decide') { res.status(403).json({ error: 'Une autre personne administratrice doit valider cette demande.' }); return; }
+    if (result.status === 'already_decided') { res.status(409).json({ error: 'Cette demande a déjà fait l’objet d’une décision.' }); return; }
+    res.json({ decision: result.event, executionTriggered: false });
   } catch (error: unknown) {
     console.error('Command Center decision error:', error);
     res.status(500).json({ error: 'Impossible d’enregistrer la décision.' });
