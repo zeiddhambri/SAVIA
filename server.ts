@@ -96,7 +96,7 @@ import {
 } from './src/db/commercialService.ts';
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
-import { decideCommandCenterApproval, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -2394,17 +2394,8 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
       const missionGrade = typeof details.gradeCode === 'string' ? details.gradeCode : 'CP';
       const missionSubject = typeof details.subjectCode === 'string' ? details.subjectCode : 'all';
       if (profile.team === 'INTELLIGENCE') {
-        const catalog = await getPublishedCatalogByGrade({ gradeCode: missionGrade, subjectCode: missionSubject });
-        curriculumContext = JSON.stringify({
-          referentials: catalog.referentials.slice(0, 3).map((item) => ({ code: item.code, title: item.title, sourceReference: item.sourceReference, nonOfficialDisclaimer: item.nonOfficialDisclaimer })),
-          domains: catalog.domains.slice(0, 12).map((item) => ({ subjectCode: item.subjectCode, subjectLabel: item.subjectLabel, title: item.title, description: item.description })),
-          publishedLessons: catalog.lessons.slice(0, 8).map((item) => ({
-            subjectLabel: item.subjectLabel, domainTitle: item.domainTitle, chapterTitle: item.chapterTitle,
-            lessonTitle: item.lessonTitle, objective: item.objective, competencies: item.competenciesJson,
-            prerequisites: item.prerequisitesJson, levelExplanation: item.levelExplanation,
-            tunisiaAdaptationNote: item.tunisiaAdaptationNote,
-          })),
-        }).slice(0, 10000);
+        const catalog = await getPublishedCurriculumContext(missionGrade, missionSubject);
+        curriculumContext = JSON.stringify(catalog).slice(0, 10000);
       }
       const result = await runCommandCenterAgent(ai, profile, { title: details.title, description: details.description, gradeCode: missionGrade, subjectCode: missionSubject, curriculumContext });
       await logAiUsage({ userId: adminUser.id, endpoint: 'command_center', modelName: 'gemini-4-hydrogen', inputLengthChars: details.title.length + details.description.length, outputLengthChars: result.summary.length + result.deliverable.length + result.assumptions.join(' ').length + result.risks.join(' ').length + result.nextActions.join(' ').length });
