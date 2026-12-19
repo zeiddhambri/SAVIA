@@ -154,7 +154,7 @@ export async function getPublishedCurriculumSample(limit = 30) {
   }).from(pedagogicalLessons)
     .leftJoin(pedagogicalReferentials, eq(pedagogicalLessons.referentialCode, pedagogicalReferentials.code))
     .where(eq(pedagogicalLessons.publicationStatus, 'published'))
-     .orderBy(sql`md5(${pedagogicalLessons.id}::text || current_date::text || floor(extract(hour from current_timestamp) / 6)::text)`)
+    .orderBy(sql`md5(${pedagogicalLessons.id}::text || current_date::text || floor(extract(hour from current_timestamp) / 6)::text)`)
     .limit(Math.min(Math.max(limit, 1), 12));
 }
 
