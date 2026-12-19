@@ -181,7 +181,7 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
                   ? account.progress.filter((p) => /science|vivant|matière|monde/i.test(p.competencyTitle)).length
                   : account.progress.filter((p) => /histoire|geo|citoy|art/i.test(p.competencyTitle)).length;
             return (
-              <button key={world.name} onClick={() => onOpenChapter(recommendedChapter.slug)} className="group overflow-hidden rounded-2xl border border-[#6256D9]/10 bg-white text-left transition hover:-translate-y-1 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-[#6256D9]">
+              <article key={world.name} className="overflow-hidden rounded-2xl border border-[#6256D9]/10 bg-white text-left">
                 <div className={'bg-gradient-to-br ' + world.tone + ' p-4 text-white'}>
                   <div className="flex items-center justify-between">
                     <span className="rounded-full bg-white/20 px-2 py-1 text-[10px] font-bold">ZONE 0{index + 1}</span>
@@ -194,7 +194,7 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
                   <span className="text-[11px] font-semibold text-[#1E1B3A]/65">{count} compétences suivies</span>
                   <ArrowRight className="h-4 w-4 text-[#6256D9]" />
                 </div>
-              </button>
+              </article>
             );
           })}
         </div>
