@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { sql } from 'drizzle-orm';
+import {
+  claimNextAgentTask,
+  enqueueScheduledAgentTasks,
+} from '../src/db/agentWorkerService.ts';
+import { createPool, db } from '../src/db/index.ts';
+import { agentTasks } from '../src/db/schema.ts';
+
+before(async () => {
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS agent_tasks (
+    id SERIAL PRIMARY KEY,
+    dedupe_key TEXT NOT NULL UNIQUE,
+    task_type TEXT NOT NULL,
+    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 3,
+    available_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    lease_expires_at TIMESTAMP,
+    locked_by TEXT,
+    last_error TEXT,
+    result_json JSONB,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    CONSTRAINT agent_tasks_status_check CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
+    CONSTRAINT agent_tasks_attempts_check CHECK (attempts >= 0 AND max_attempts > 0)
+  )`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS agent_tasks_claim_idx
+    ON agent_tasks (status, available_at, lease_expires_at, id)`);
+  await db.delete(agentTasks);
+});
+
+after(async () => {
+  await db.delete(agentTasks);
+  await createPool().end();
+});
+
+test('scheduled background tasks are idempotent for the same UTC day and six-hour slot', async () => {
+  const now = new Date('2026-12-19T12:15:00.000Z');
+  assert.equal(await enqueueScheduledAgentTasks(now), 3);
+  assert.equal(await enqueueScheduledAgentTasks(now), 0);
+
+  const rows = await db.select().from(agentTasks);
+  assert.equal(rows.length, 3);
+  assert.ok(rows.some((row) => row.taskType === 'curriculum_quality_scan'));
+  assert.ok(rows.some((row) => row.taskType === 'curriculum_coverage_snapshot'));
+  assert.ok(rows.some((row) => row.taskType === 'agent_fleet_health'));
+});
+
+test('concurrent worker ticks claim a pending task exactly once', async () => {
+  await db.delete(agentTasks);
+  await db.insert(agentTasks).values({
+    dedupeKey: 'claim-race',
+    taskType: 'agent_fleet_health',
+    payloadJson: {},
+  });
+
+  const claims = await Promise.all(
+    Array.from({ length: 16 }, (_, index) => claimNextAgentTask(`worker-${index}`)),
+  );
+  const claimed = claims.filter((task) => task !== null);
+  assert.equal(claimed.length, 1);
+  assert.equal(claimed[0]?.attempts, 1);
+});
+
+test('expired leases can be reclaimed by a different worker identity', async () => {
+  await db.delete(agentTasks);
+  await db.insert(agentTasks).values({
+    dedupeKey: 'expired-lease',
+    taskType: 'agent_fleet_health',
+    status: 'processing',
+    attempts: 1,
+    maxAttempts: 3,
+    lockedBy: 'old-worker-instance',
+    leaseExpiresAt: new Date(Date.now() - 60_000),
+    payloadJson: {},
+  });
+
+  const reclaimed = await claimNextAgentTask('new-worker-instance');
+  assert.equal(reclaimed?.attempts, 2);
+  assert.equal(reclaimed?.lockedBy, 'new-worker-instance');
+  assert.equal(reclaimed?.status, 'processing');
+});
+
+test('expired leases at the retry limit become terminal failures', async () => {
+  await db.delete(agentTasks);
+  await db.insert(agentTasks).values({
+    dedupeKey: 'exhausted-lease',
+    taskType: 'agent_fleet_health',
+    status: 'processing',
+    attempts: 3,
+    maxAttempts: 3,
+    lockedBy: 'dead-worker-instance',
+    leaseExpiresAt: new Date(Date.now() - 60_000),
+    payloadJson: {},
+  });
+
+  assert.equal(await claimNextAgentTask('replacement-worker'), null);
+  const [row] = await db.select().from(agentTasks);
+  assert.equal(row.status, 'failed');
+  assert.equal(row.lockedBy, null);
+});
