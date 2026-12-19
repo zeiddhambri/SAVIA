@@ -42,16 +42,17 @@ after(async () => {
 
 test('scheduled background tasks are idempotent for the same UTC day and six-hour slot', async () => {
   const now = new Date('2026-12-19T12:15:00.000Z');
-  assert.equal(await enqueueScheduledAgentTasks(now), 5);
+  assert.equal(await enqueueScheduledAgentTasks(now), 6);
   assert.equal(await enqueueScheduledAgentTasks(now), 0);
   const nextSlot = new Date('2026-12-19T18:15:00.000Z');
   assert.equal(await enqueueScheduledAgentTasks(nextSlot), 4);
   assert.equal(await enqueueScheduledAgentTasks(nextSlot), 0);
 
   const rows = await db.select().from(agentTasks);
-  assert.equal(rows.length, 9);
+  assert.equal(rows.length, 10);
   assert.ok(rows.some((row) => row.taskType === 'curriculum_quality_scan'));
   assert.ok(rows.some((row) => row.taskType === 'curriculum_coverage_snapshot'));
+  assert.ok(rows.some((row) => row.taskType === 'official_source_watch'));
   assert.ok(rows.some((row) => row.taskType === 'assessment_quality_scan'));
   assert.ok(rows.some((row) => row.taskType === 'accessibility_content_scan'));
   assert.ok(rows.some((row) => row.taskType === 'agent_fleet_health'));
