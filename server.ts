@@ -97,7 +97,7 @@ import {
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
-import { COMMAND_CENTER_AGENTS, runCommandCenterAgent } from './src/ai/command-center/agentRuntime.ts';
+import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
 
@@ -2353,7 +2353,7 @@ app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequ
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
     if (!adminUser) return;
     const { title, description, agentId, team, priority, gradeCode, subjectCode } = req.body || {};
-    if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || typeof agentId !== 'string' || !COMMAND_CENTER_AGENTS[agentId] || !['BUILD', 'INTELLIGENCE'].includes(team) || COMMAND_CENTER_AGENTS[agentId].team !== team || (gradeCode !== undefined && (typeof gradeCode !== 'string' || !['CP', 'CE1', 'CE2', 'CM1', 'CM2', '6e', '5e', '4e', '3e', '2nde', '1re', 'Terminale'].includes(gradeCode))) || (subjectCode !== undefined && (typeof subjectCode !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(subjectCode)))) {
+    if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || typeof agentId !== 'string' || !COMMAND_CENTER_AGENTS[agentId] || !['BUILD', 'INTELLIGENCE'].includes(team) || (agentId !== 'commander' && COMMAND_CENTER_AGENTS[agentId].team !== team) || (gradeCode !== undefined && (typeof gradeCode !== 'string' || !['CP', 'CE1', 'CE2', 'CM1', 'CM2', '6e', '5e', '4e', '3e', '2nde', '1re', 'Terminale'].includes(gradeCode))) || (subjectCode !== undefined && (typeof subjectCode !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(subjectCode)))) {
       res.status(400).json({ error: 'Données de mission invalides.' }); return;
     }
     if (containsPromptInjection(title + '\\n' + description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
@@ -2381,7 +2381,7 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
     const details = JSON.parse(created.details) as { title?: unknown; description?: unknown; agentId?: unknown; team?: unknown; gradeCode?: unknown; subjectCode?: unknown; executionEnabled?: unknown };
     if (details.executionEnabled !== false) { res.status(400).json({ error: 'Configuration de mission non autorisée.' }); return; }
     const profile = typeof details.agentId === 'string' ? COMMAND_CENTER_AGENTS[details.agentId] : undefined;
-    if (!profile || profile.team !== details.team) { res.status(400).json({ error: 'Agent ou équipe non autorisé.' }); return; }
+    if (!profile || !['BUILD', 'INTELLIGENCE'].includes(String(details.team)) || (profile.id !== 'commander' && profile.team !== details.team)) { res.status(400).json({ error: 'Agent ou équipe non autorisé.' }); return; }
     if (typeof details.title !== 'string' || typeof details.description !== 'string' || details.description.length > 2000) { res.status(400).json({ error: 'Contenu de mission invalide.' }); return; }
     if (containsPromptInjection(details.title + '\\n' + details.description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
     if (detectMinorSafetyIssue(details.title + ' ' + details.description)) { res.status(400).json({ error: 'Ne saisis aucune donnée personnelle, coordonnée ou information privée d’élève dans une mission du Command Center.' }); return; }
@@ -2397,7 +2397,10 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
         const catalog = await getPublishedCurriculumContext(missionGrade, missionSubject);
         curriculumContext = JSON.stringify(catalog).slice(0, 10000);
       }
-      const result = await runCommandCenterAgent(ai, profile, { title: details.title, description: details.description, gradeCode: missionGrade, subjectCode: missionSubject, curriculumContext });
+      const missionInput = { title: details.title, description: details.description, gradeCode: missionGrade, subjectCode: missionSubject, curriculumContext };
+      const result = profile.id === 'commander'
+        ? await runCommandCenterTeam(ai, details.team as 'BUILD' | 'INTELLIGENCE', missionInput)
+        : await runCommandCenterAgent(ai, profile, missionInput);
       await logAiUsage({ userId: adminUser.id, endpoint: 'command_center', modelName: 'gemini-4-hydrogen', inputLengthChars: details.title.length + details.description.length, outputLengthChars: result.summary.length + result.deliverable.length + result.assumptions.join(' ').length + result.risks.join(' ').length + result.nextActions.join(' ').length });
       if (detectMinorSafetyIssue([result.summary, result.deliverable, ...result.assumptions, ...result.risks, ...result.nextActions].join(' '))) throw new Error('Agent output failed the minor-safety data check.');
       const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.completed', targetId: req.params.id, details: { agentId: profile.id, result, executionMode: 'text-only', toolsEnabled: false } });
