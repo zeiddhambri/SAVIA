@@ -328,7 +328,13 @@ app.patch('/api/parents/children/:id', requireAuth, async (req: AuthRequest, res
 // Teacher Space
 app.post('/api/teachers/classes', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['teacher', 'admin'],
+      'La création de classes est réservée aux enseignants.',
+    );
+    if (!user) return;
     const { name, gradeCode } = req.body || {};
     if (typeof name !== 'string' || name.trim().length < 2 || typeof gradeCode !== 'string') {
       res.status(400).json({ error: 'Nom de classe et niveau requis.' });
@@ -345,7 +351,13 @@ app.post('/api/teachers/classes', requireAuth, async (req: AuthRequest, res) => 
 
 app.post('/api/teachers/assignments', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['teacher', 'admin'],
+      'La création de devoirs est réservée aux enseignants.',
+    );
+    if (!user) return;
     const { classId, chapterSlug, title, dueDate, instructions } = req.body || {};
     if (
       !Number.isInteger(Number(classId)) ||
