@@ -15,7 +15,7 @@ Private Cloud Run service: savia-agent-worker (min instances = 1)
         +--> PostgreSQL durable queue: agent_tasks
         |       - idempotent daily enqueue keys
         |       - row-level claims with FOR UPDATE SKIP LOCKED
-        |       - 10-minute processing leases
+        |       - 20-minute processing leases
         |       - max 3 attempts with exponential retry
         |       - bounded batch size (default 3, maximum 5)
         |
@@ -32,7 +32,7 @@ Cloud Scheduler invokes the worker once per minute. Cloud Run keeps at least one
 |---|---|---|---|
 | PEDAGO_QUALITY | Daily | Review a bounded sample of published lessons for clarity, progressivity, age fit, competency quality and internal consistency | Findings only |
 | CURRICULUM_DATA | Daily | Snapshot published lesson coverage by grade and subject | Aggregate snapshot |
-| FLEET_MONITOR | On demand | Summarize task queue states | Aggregate snapshot |
+| FLEET_MONITOR | Every 6 hours | Monitor queue state and backlog | Aggregate snapshot |
 
 No agent receives student names, account IDs, grades linked to an identifiable child, private tutoring conversations, parent messages, payment records or credentials. No agent can publish content, alter a grade, message a family, change permissions, deploy code or access GitHub.
 
@@ -75,7 +75,7 @@ Official alignment claims must be backed by a referenced source, curriculum vers
 
 ## Cost model
 
-The worker's minimum-one-instance setting creates a continuous Cloud Run baseline cost. Gemini spend is bounded by one curriculum-quality review per day, a bounded lesson sample and a maximum three-attempt retry policy. The coverage snapshot does not call Gemini. Before production activation, configure Google Cloud budgets, Gemini quotas and alerting. Revisit min-instance settings if the required availability target does not justify the always-warm cost.
+The worker's minimum-one-instance setting creates a continuous Cloud Run baseline cost. Gemini spend is bounded by one curriculum-quality review per day, a bounded lesson sample and a maximum three-attempt retry policy. The coverage snapshot and fleet monitor do not call Gemini. Completed and failed task rows are retained for 60 days. Before production activation, configure Google Cloud budgets, Gemini quotas and alerting. Revisit min-instance settings if the required availability target does not justify the always-warm cost.
 
 ## Current implementation boundary
 
