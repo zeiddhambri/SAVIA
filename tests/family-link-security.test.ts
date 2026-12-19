@@ -58,7 +58,7 @@ async function createChild(parentUserId: number, familyLinkCode: string, linkedS
   `);
   const [child] = await db.select({ id: parentChildren.id })
     .from(parentChildren)
-    .where(eq(parentChildren.familyLinkCode, familyLinkCode))
+    .where(eq(parentChildren.familyLinkCode, familyLinkCode.toUpperCase()))
     .limit(1);
   return child.id;
 }
