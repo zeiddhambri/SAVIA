@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -13,7 +13,8 @@ import {
   Trophy,
   WandSparkles,
 } from 'lucide-react';
-import type { AccountBundle } from '../types/savia.ts';
+import type { AccountBundle, GamificationDashboardData } from '../types/savia.ts';
+import { authFetch } from '../lib/firebase.ts';
 import type { ChapterData } from '../data/curriculumCatalog.ts';
 
 interface StudentAdventurePanelProps {
@@ -41,9 +42,24 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
   onOpenTutor,
 }) => {
   const profile = account.studentProfile;
+  const [gameStats, setGameStats] = useState<GamificationDashboardData | null>(null);
+  const [gameStatsLoaded, setGameStatsLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setGameStatsLoaded(false);
+    authFetch('/api/gamification/dashboard?gradeCode=' + encodeURIComponent(gradeCode))
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Gamification data unavailable');
+        return (await response.json()) as GamificationDashboardData;
+      })
+      .then((data) => { if (active) setGameStats(data); })
+      .catch(() => { if (active) setGameStats(null); })
+      .finally(() => { if (active) setGameStatsLoaded(true); });
+    return () => { active = false; };
+  }, [gradeCode]);
   const level = Math.max(1, profile?.levelNumber ?? 1);
-  const stars = Math.max(0, profile?.starsCount ?? 0);
-  const streak = Math.max(0, profile?.streakDays ?? 0);
+  const stars = gameStats?.saviaStars ?? null;
+  const streak = gameStats?.regularityDays ?? null;
   const weeklyGoal = Math.max(1, profile?.weeklyGoalMinutes ?? 150);
   const weeklyDone = Math.max(0, profile?.weeklyDoneMinutes ?? 0);
   const weeklyPercent = Math.min(100, Math.round((weeklyDone / weeklyGoal) * 100));
@@ -89,7 +105,7 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
               <div className="flex items-center gap-2 text-amber-200"><Star className="h-5 w-5 fill-current" /><span className="text-[11px] font-bold uppercase">Étoiles</span></div>
-              <p className="mt-2 font-display text-3xl font-extrabold tabular-nums">{stars}</p>
+              <p className="mt-2 font-display text-3xl font-extrabold tabular-nums">{stars === null ? (gameStatsLoaded ? '—' : '…') : stars}</p>
               <p className="text-[11px] text-white/65">Ton trésor gagné</p>
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
@@ -99,7 +115,7 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
               <div className="flex items-center gap-2 text-orange-200"><Flame className="h-5 w-5" /><span className="text-[11px] font-bold uppercase">Régularité</span></div>
-              <p className="mt-2 font-display text-3xl font-extrabold tabular-nums">{streak}<span className="ml-1 text-sm">j</span></p>
+              <p className="mt-2 font-display text-3xl font-extrabold tabular-nums">{streak === null ? (gameStatsLoaded ? '—' : '…') : streak}<span className="ml-1 text-sm">j</span></p>
               <p className="text-[11px] text-white/65">Jours d’apprentissage</p>
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
