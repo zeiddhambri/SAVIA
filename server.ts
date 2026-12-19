@@ -1278,7 +1278,7 @@ app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
       userId: user?.id ?? null,
       endpoint: 'tutor',
       modelName: 'gemini-4-hydrogen',
-      inputLengthChars: message.length + String(chapterSummary || '').length,
+      inputLengthChars: message.length,
       outputLengthChars: JSON.stringify(result).length,
       cycle: cycle === 'college' || cycle === 'lycee' ? 'campus' : 'kids',
     });
