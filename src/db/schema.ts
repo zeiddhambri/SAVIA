@@ -360,6 +360,15 @@ export const commandCenterJobs = pgTable('command_center_jobs', {
     .on(table.status, table.leaseExpiresAt),
 }));
 
+export const commandCenterWorkers = pgTable('command_center_workers', {
+  workerId: text('worker_id').primaryKey(),
+  status: text('status').notNull().default('active'),
+  version: text('version').notNull().default('unknown'),
+  startedAt: timestamp('started_at').defaultNow().notNull(),
+  lastSeenAt: timestamp('last_seen_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // 21. ChildLinks (gestion multi-enfants dans Espace Parents)
 export const parentChildren = pgTable('parent_children', {
   id: serial('id').primaryKey(),
