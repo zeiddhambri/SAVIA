@@ -5,6 +5,7 @@ The worker is a separate process from the web API. The API validates and enqueue
 ## What is included
 
 - PostgreSQL queue table: migration 006.
+- Worker heartbeat registry: migration 007; the admin Command Center displays online/offline status from fresh heartbeats.
 - Idempotent enqueue keyed by mission and idempotency key.
 - Atomic worker claim with PostgreSQL row locking and SKIP LOCKED.
 - Expiring leases with heartbeat renewal and fencing tokens.
@@ -18,7 +19,7 @@ The worker is a separate process from the web API. The API validates and enqueue
 
 Do not deploy until all of these are true:
 
-1. A staging Cloud SQL backup exists and migration 006 has been reviewed and applied to staging.
+1. A staging Cloud SQL backup exists and migrations 006 and 007 have been reviewed and applied to staging.
 2. The worker runtime service account has Cloud SQL Client and Secret Manager Secret Accessor.
 3. The image is built from the same reviewed Git commit as the web API.
 4. GEMINI_API_KEY and SQL_PASSWORD exist in Secret Manager; never place secret values in shell history, Git, build substitutions or logs.
@@ -95,8 +96,9 @@ The runtime service account must have access to the exact secrets referenced abo
 4. Confirm the job transitions queued → running → completed.
 5. Confirm the mission event journal contains mission.queued, mission.started and mission.completed.
 6. Confirm duplicate enqueue returns the existing job and does not create a second execution.
-7. Stop the worker during a disposable test job; confirm lease expiry permits a new worker to reclaim it and the stale lease cannot commit.
-8. Force a disposable test failure; confirm bounded retries and dead-letter state.
+7. Confirm the worker heartbeat appears online in the Command Center and becomes offline after the worker is stopped.
+8. Stop the worker during a disposable test job; confirm lease expiry permits a new worker to reclaim it and the stale lease cannot commit.
+9. Force a disposable test failure; confirm bounded retries and dead-letter state.
 
 Do not run destructive tests against production.
 
