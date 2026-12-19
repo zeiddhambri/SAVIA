@@ -1,6 +1,6 @@
 # SAVIA Command Center — Architecture Decision Record
 
-Status: proposed foundation; production implementation requires Product Owner approval.
+Status: first implementation increment in review; production activation remains gated by validation and security controls.
 Repository: zeiddhambri/SAVIA
 Working branch: feature/command-center-foundation
 Baseline: main at a632fc838deea78c06f645cdc028d076e2910e99
@@ -38,7 +38,8 @@ These agents are a separate product-facing domain. They must not receive access 
 Initial recommendation:
 - Keep the existing Express API as the authenticated application boundary.
 - Add a modular Command Center service layer under src/ai/command-center (or an equivalent folder chosen after full tree review).
-- Use the existing Gemini integration initially; evaluate Google ADK for TypeScript as a controlled orchestration layer after a proof of concept and dependency review.
+- Use the existing Gemini integration for bounded, text-only agent runs; evaluate Google ADK for TypeScript only after a separate proof of concept and dependency review.
+- Agent profiles are defined server-side in `src/ai/command-center/agentRuntime.ts`; the model receives no external tools in this first runtime.
 - Keep agent definitions, tools, policies, and workflow orchestration separate from React UI components.
 - Persist missions, mission events, approval requests, agent definitions and usage records in PostgreSQL via Drizzle.
 - Expose an admin-only React workspace only after backend authorization is implemented.
