@@ -737,75 +737,80 @@ export async function updateParentConsentGranular(
     granted: boolean;
   },
 ) {
-  const [child] = await db
-    .select()
-    .from(parentChildren)
-    .where(and(eq(parentChildren.id, payload.childId), eq(parentChildren.parentUserId, parentUserId)))
-    .limit(1);
+  await db.transaction(async (tx) => {
+    const [child] = await tx
+      .select()
+      .from(parentChildren)
+      .where(and(eq(parentChildren.id, payload.childId), eq(parentChildren.parentUserId, parentUserId)))
+      .limit(1);
 
-  if (!child) {
-    throw new Error('Enfant introuvable dans votre espace familial.');
-  }
+    if (!child) {
+      throw new Error('Enfant introuvable dans votre espace familial.');
+    }
 
-  const now = new Date();
-  await db
-    .insert(parentalConsents)
-    .values({
-      parentUserId,
-      childId: child.id,
-      consentScope: payload.scope,
-      granted: payload.granted,
-      consentSource: 'parent_action',
-      consentVersion: 'SAVIA-RGPD-TN-2026.1',
-      grantedAt: payload.granted ? now : null,
-      revokedAt: payload.granted ? null : now,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [
-        parentalConsents.parentUserId,
-        parentalConsents.childId,
-        parentalConsents.consentScope,
-      ],
-      set: {
+    const now = new Date();
+    await tx
+      .insert(parentalConsents)
+      .values({
+        parentUserId,
+        childId: child.id,
+        consentScope: payload.scope,
         granted: payload.granted,
         consentSource: 'parent_action',
+        consentVersion: 'SAVIA-RGPD-TN-2026.1',
+        guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
         grantedAt: payload.granted ? now : null,
         revokedAt: payload.granted ? null : now,
         updatedAt: now,
-      },
+      })
+      .onConflictDoUpdate({
+        target: [
+          parentalConsents.parentUserId,
+          parentalConsents.childId,
+          parentalConsents.consentScope,
+        ],
+        set: {
+          granted: payload.granted,
+          consentSource: 'parent_action',
+          consentVersion: 'SAVIA-RGPD-TN-2026.1',
+          guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
+          grantedAt: payload.granted ? now : null,
+          revokedAt: payload.granted ? null : now,
+          updatedAt: now,
+        },
+      });
+
+    if (payload.scope === 'ai_tutor') {
+      await tx
+        .update(parentChildren)
+        .set({ tutorAllowed: payload.granted })
+        .where(eq(parentChildren.id, child.id));
+    }
+
+    if (payload.scope === 'teacher_sharing') {
+      await tx
+        .update(classEnrollments)
+        .set({ guardianShareApproved: payload.granted })
+        .where(eq(classEnrollments.parentChildId, child.id));
+    }
+
+    await tx.insert(auditLogs).values({
+      actorUserId: parentUserId,
+      action: 'PARENTAL_CONSENT_UPDATED',
+      targetType: 'parental_consents',
+      targetId: `${child.id}:${payload.scope}`,
+      details: `Consentement "${payload.scope}" ${payload.granted ? 'accordé' : 'révoqué'} pour ${child.childName}.`,
     });
 
-  if (payload.scope === 'ai_tutor') {
-    await db
-      .update(parentChildren)
-      .set({ tutorAllowed: payload.granted })
-      .where(eq(parentChildren.id, child.id));
-  }
-
-  if (payload.scope === 'teacher_sharing') {
-    await db
-      .update(classEnrollments)
-      .set({ guardianShareApproved: payload.granted })
-      .where(eq(classEnrollments.parentChildId, child.id));
-  }
-
-  await db.insert(auditLogs).values({
-    actorUserId: parentUserId,
-    action: 'PARENTAL_CONSENT_UPDATED',
-    targetType: 'parental_consents',
-    targetId: `${child.id}:${payload.scope}`,
-    details: `Consentement "${payload.scope}" ${payload.granted ? 'accordé' : 'révoqué'} pour ${child.childName}.`,
-  });
-
-  await recordSensitiveAccessLog({
-    actorUserId: parentUserId,
-    actorRole,
-    actionType: 'CONSENT_CHANGE',
-    resourceType: 'parental_consents',
-    resourceId: String(child.id),
-    targetLabel: child.childName,
-    details: `Consentement « ${payload.scope} » ${payload.granted ? 'activé' : 'révoqué'} (RGPD / Protection des mineurs).`,
+    await tx.insert(sensitiveAccessLogs).values({
+      actorUserId: parentUserId,
+      actorRole,
+      actionType: 'CONSENT_CHANGE',
+      resourceType: 'parental_consents',
+      resourceId: String(child.id),
+      targetLabel: child.childName,
+      details: `Consentement « ${payload.scope} » ${payload.granted ? 'activé' : 'révoqué'} (RGPD / Protection des mineurs).`,
+    });
   });
 }
 
