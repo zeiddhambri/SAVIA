@@ -120,6 +120,64 @@ export const CONSENT_DEFINITIONS: Array<{
   },
 ];
 
+export async function getStudentTutorAccessState(studentUserId: number): Promise<{
+  familyLinked: boolean;
+  tutorAllowed: boolean;
+  aiTutorConsent: boolean;
+  dataProcessingConsent: boolean;
+}> {
+  const [profile] = await db.select({
+    parentUserId: studentProfiles.parentUserId,
+  }).from(studentProfiles)
+    .where(eq(studentProfiles.userId, studentUserId))
+    .limit(1);
+
+  if (!profile?.parentUserId) {
+    return {
+      familyLinked: false,
+      tutorAllowed: false,
+      aiTutorConsent: false,
+      dataProcessingConsent: false,
+    };
+  }
+
+  const [child] = await db.select({
+    id: parentChildren.id,
+    tutorAllowed: parentChildren.tutorAllowed,
+  }).from(parentChildren)
+    .where(and(
+      eq(parentChildren.parentUserId, profile.parentUserId),
+      eq(parentChildren.linkedStudentUserId, studentUserId),
+    ))
+    .limit(1);
+
+  if (!child) {
+    return {
+      familyLinked: false,
+      tutorAllowed: false,
+      aiTutorConsent: false,
+      dataProcessingConsent: false,
+    };
+  }
+
+  const consentRows = await db.select({
+    scope: parentalConsents.consentScope,
+    granted: parentalConsents.granted,
+  }).from(parentalConsents)
+    .where(and(
+      eq(parentalConsents.parentUserId, profile.parentUserId),
+      eq(parentalConsents.childId, child.id),
+      inArray(parentalConsents.consentScope, ['ai_tutor', 'data_processing']),
+    ));
+
+  return {
+    familyLinked: true,
+    tutorAllowed: child.tutorAllowed === true,
+    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true),
+    dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true),
+  };
+}
+
 export async function recordSensitiveAccessLog(params: {
   actorUserId: number;
   actorRole: string;
