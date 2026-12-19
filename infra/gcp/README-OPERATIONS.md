@@ -26,7 +26,7 @@ This runbook provisions the private worker infrastructure. All scripts default t
 
 ## One-time database migration
 
-Apply `migrations/001_agent_tasks.sql`, `migrations/002_agent_worker_least_privilege.sql` and `migrations/003_curriculum_provenance.sql` to the target database using the approved Cloud SQL connection path and a database administrator identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
+Apply `migrations/001_agent_tasks.sql`, `migrations/002_agent_worker_least_privilege.sql`, `migrations/003_curriculum_provenance.sql` and `migrations/004_fail_closed_consent_provenance.sql` to the target database using the approved Cloud SQL connection path and a database administrator identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
 
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
@@ -37,6 +37,12 @@ Apply the second migration as well:
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/002_agent_worker_least_privilege.sql
+```
+
+Apply the fail-closed consent provenance migration. Legacy consent rows are marked `legacy_unknown` and do not count as explicit consent until a parent reaffirms them through the SAVIA consent controls:
+```bash
+psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
+  -v ON_ERROR_STOP=1 -f infra/gcp/migrations/004_fail_closed_consent_provenance.sql
 ```
 
 Apply the curriculum provenance migration:
