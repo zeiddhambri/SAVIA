@@ -79,7 +79,7 @@ export async function claimNextAgentTask(workerId: string, leaseMs = 20 * 60 * 1
 }
 
 export async function completeAgentTask(taskId: number, workerId: string, result: Record<string, unknown>): Promise<void> {
-  await db.update(agentTasks).set({
+  const updated = await db.update(agentTasks).set({
     status: 'completed',
     resultJson: result,
     lockedBy: null,
@@ -89,7 +89,10 @@ export async function completeAgentTask(taskId: number, workerId: string, result
     eq(agentTasks.id, taskId),
     eq(agentTasks.status, 'processing'),
     eq(agentTasks.lockedBy, workerId),
-  ));
+  )).returning({ id: agentTasks.id });
+  if (updated.length !== 1) {
+    throw new Error('Agent task lease was lost before completion could be committed.');
+  }
 }
 
 export async function failAgentTask(task: AgentTask, workerId: string, error: unknown): Promise<void> {
