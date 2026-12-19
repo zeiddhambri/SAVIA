@@ -34,7 +34,8 @@ Cloud Scheduler invokes the worker once per minute. Cloud Run keeps at least one
 | PEDAGO_QUALITY | Every 6 hours | Review up to twelve published lessons for objectives, prerequisites, progression and age fit | Findings only |
 | ASSESSMENT_QUALITY | Every 6 hours | Review exercise validity, expected answers, corrections and assessment criteria | Findings only |
 | ACCESSIBILITY | Every 6 hours | Review readability, cognitive load, inclusion and accessible activity design | Findings only |
-| CURRICULUM_DATA | Daily | Snapshot published lesson coverage by grade and subject | Aggregate snapshot |\n| OFFICIAL_SOURCE_WATCH | Daily | Hash-check an allowlist of official Ministry/Eduscol curriculum and homologation pages | Source-change alerts only |
+| CURRICULUM_DATA | Daily | Snapshot published lesson coverage by grade and subject | Aggregate snapshot |
+| OFFICIAL_SOURCE_WATCH | Daily | Hash-check an allowlist of official Ministry/Eduscol curriculum and homologation pages | Source-change alerts only |
 | FLEET_MONITOR | Every 6 hours | Monitor queue state and backlog | Aggregate snapshot |
 
 No agent receives student names, account IDs, grades linked to an identifiable child, private tutoring conversations, parent messages, payment records or credentials. No agent can publish content, alter a grade, message a family, change permissions, deploy code or access GitHub.
