@@ -365,7 +365,7 @@ export function estimateAiCostMicroUsd(inputTokens: number, outputTokens: number
 
 export async function logAiUsage(payload: {
   userId?: number | null;
-  endpoint: 'tutor' | 'campus_ai' | 'resource_gen' | 'campus_exam_ai';
+  endpoint: 'tutor' | 'campus_ai' | 'resource_gen' | 'campus_exam_ai' | 'command_center';
   modelName?: string;
   inputLengthChars: number;
   outputLengthChars: number;
