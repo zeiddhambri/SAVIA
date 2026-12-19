@@ -547,6 +547,7 @@ export async function toggleChildTutorPermission(parentUserId: number, childId: 
           granted: tutorAllowed,
           consentSource: 'parent_action',
           consentVersion: 'SAVIA-RGPD-TN-2026.1',
+          guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
           grantedAt: tutorAllowed ? now : null,
           revokedAt: tutorAllowed ? null : now,
           updatedAt: now,
@@ -560,6 +561,7 @@ export async function toggleChildTutorPermission(parentUserId: number, childId: 
           set: {
             granted: tutorAllowed,
             consentSource: 'parent_action',
+            guardianDeclaration: 'Consentement explicite effectué par le parent ou tuteur légal authentifié dans SAVIA.',
             grantedAt: tutorAllowed ? now : null,
             revokedAt: tutorAllowed ? null : now,
             updatedAt: now,
