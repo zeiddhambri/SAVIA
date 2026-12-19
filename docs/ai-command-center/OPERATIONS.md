@@ -1,0 +1,45 @@
+# SAVIA Command Center — operator guide
+
+## Access
+
+1. Sign in to SAVIA using an account whose database role is `admin`.
+2. Open the Administration area and select Command Center.
+3. The server checks the Firebase identity and the database role on every Command Center API request. Hiding the menu is not considered security.
+
+## Create and run a mission
+
+1. Open **Missions**.
+2. Enter a concise title and a bounded task description. Do not include student names, contact details, grades tied to identifiable students, private conversations, credentials or secrets.
+3. Select the specialist whose scope matches the task.
+4. Save the mission as a draft.
+5. Select **Lancer l’agent IA** to execute the text-only Gemini task.
+6. Review the summary, deliverable, assumptions and risks shown in the mission card.
+
+A mission can be launched once in this first implementation. A failed mission is recorded in the audit feed; retry and cancellation controls are planned for a later increment.
+
+## Request sensitive approval
+
+Use **Validations** to record a sensitive operation requiring an independent decision. The requester cannot approve their own request. The decision is recorded as an audit event and does not itself execute a merge, migration, publication or deployment.
+
+## Runtime configuration
+
+- Gemini must be configured server-side through `GEMINI_API_KEY`.
+- Never place the Gemini key in frontend variables, prompts, logs or mission descriptions.
+- Agent execution uses the existing server-side model integration and is rate-limited per authenticated user.
+- The current runtime is text-only and has no external tools.
+- The quality workflow runs `bun install --frozen-lockfile`, `bun run lint` and `bun run build`.
+
+## Operational boundaries
+
+- Build agents cannot read student records or private tutoring conversations.
+- Intelligence agents in the Command Center currently receive only the mission text entered by the administrator; no student profile is loaded.
+- No autonomous production changes, repository writes, database writes beyond audit events, publication or deployment are enabled.
+- L1/L2 ordinary reversible work may proceed without owner interruption. L3/L4 sensitive work remains gated.
+- Check the activity feed and server logs when a mission fails. Do not retry repeatedly; rate limits are in place.
+
+## Known limitations for the first milestone
+
+- Missions, starts, completions and failures are stored as audit events rather than a dedicated mission table.
+- Mission history is loaded from the most recent 100 events; approval decisions search the most recent 200.
+- Mission execution is one-shot and text-only; no tool calling, agent-to-agent handoff, file patch generation or autonomous branch commits are enabled.
+- Live database/API authorization tests and the independent two-admin approval test must be completed in the target environment before merging.
