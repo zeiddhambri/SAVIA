@@ -154,6 +154,14 @@ export interface PedagogicalReferential {
   sourceTitle: string;
   sourceReference: string;
   sourceUrl: string | null;
+  sourceAuthority: string;
+  sourcePublishedAt: string | null;
+  effectiveFromSchoolYear: string;
+  effectiveToSchoolYear: string;
+  supersedesCode: string | null;
+  verificationStatus: 'unverified' | 'source_verified' | 'pedagogically_reviewed';
+  verifiedByUserId: number | null;
+  verifiedAt: string | null;
   tunisiaAdaptationSummary: string;
   nonOfficialDisclaimer: string;
   active: boolean;
