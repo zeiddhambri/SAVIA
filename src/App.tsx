@@ -22,6 +22,7 @@ import { AiTutorDrawer } from './components/AiTutorDrawer.tsx';
 import { ProgrammeCP } from './components/ProgrammeCP.tsx';
 import { CampusWorkspace } from './components/CampusWorkspace.tsx';
 import { MarketingPagesView } from './components/MarketingPagesView.tsx';
+import { CommandCenter } from './components/CommandCenter.tsx';
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>('fr');
@@ -168,6 +169,7 @@ export default function App() {
     view === 'teacher' ||
     view === 'content_manager' ||
     view === 'admin' ||
+    view === 'command-center' ||
     view === 'pricing';
 
   return (
@@ -284,6 +286,10 @@ export default function App() {
               <span>{t.navParents}</span>
             </button>
 
+            {isAuthenticated && account?.user.role === 'admin' && (
+              <button onClick={() => navigateTo('command-center')} className="hidden xl:inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 hover:bg-violet-100">Command Center</button>
+            )}
+
             {isAuthenticated ? (
               <button
                 onClick={handleSignOut}
@@ -348,6 +354,7 @@ export default function App() {
             <button onClick={() => navigateTo('admin')} className="text-left py-1.5">
               Administration
             </button>
+            {account?.user.role === 'admin' && <button onClick={() => navigateTo('command-center')} className="text-left py-1.5 font-bold text-violet-700">SAVIA Command Center</button>}
             <button onClick={() => navigateTo('pricing')} className="text-left py-1.5">
               {t.navPricing}
             </button>
@@ -384,6 +391,7 @@ export default function App() {
                 { id: 'teacher', label: 'SAVIA Enseignants' },
                 { id: 'content_manager', label: 'Gestion Contenus' },
                 { id: 'admin', label: 'Back-office Admin' },
+                ...(account?.user.role === 'admin' ? [{ id: 'command-center' as const, label: 'Command Center' }] : []),
                 { id: 'pricing', label: 'Abonnements (DT / €)' },
               ] as const
             ).map((tab) => (
@@ -587,6 +595,12 @@ export default function App() {
             companionGender={companionGender}
             onChangeCompanionGender={setCompanionGender}
           />
+        )}
+
+        {view === 'command-center' && (
+          account?.user.role === 'admin' ? <CommandCenter /> : (
+            <div className="mx-auto my-16 max-w-xl rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center text-sm font-semibold text-amber-900">Accès réservé aux administrateurs SAVIA.</div>
+          )
         )}
 
         {(view === 'pricing' || view === 'privacy') && (
