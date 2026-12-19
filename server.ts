@@ -96,6 +96,7 @@ import {
 } from './src/db/commercialService.ts';
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
+import { listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 
 dotenv.config();
 
@@ -2330,6 +2331,76 @@ app.get('/api/admin/monitoring', requireAuth, async (req: AuthRequest, res) => {
   } catch (error: unknown) {
     console.error('Monitoring error:', error);
     res.status(500).json({ error: 'Impossible de lire l’état système.' });
+  }
+});
+
+// SAVIA Command Center: admin-only records. Agent execution remains disabled.
+app.get('/api/admin/command-center', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const events = await listCommandCenterEvents(100);
+    res.json({ events });
+  } catch (error: unknown) {
+    console.error('Command Center read error:', error);
+    res.status(500).json({ error: 'Impossible de charger le Command Center.' });
+  }
+});
+
+app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const { title, description, agentId, team, priority } = req.body || {};
+    if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || typeof agentId !== 'string' || !/^[a-z-]{2,32}$/.test(agentId) || !['BUILD', 'INTELLIGENCE'].includes(team)) {
+      res.status(400).json({ error: 'Données de mission invalides.' }); return;
+    }
+    const id = 'mission-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.created', targetId: id, details: { title: title.trim(), description: description.trim(), agentId, team, priority: ['low', 'normal', 'high'].includes(priority) ? priority : 'normal', status: 'draft', executionEnabled: false } });
+    res.status(201).json({ mission: event });
+  } catch (error: unknown) {
+    console.error('Command Center mission error:', error);
+    res.status(500).json({ error: 'Impossible d’enregistrer la mission.' });
+  }
+});
+
+app.post('/api/admin/command-center/approvals', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const { title, description, actionType, targetRef } = req.body || {};
+    const allowed = ['code_merge', 'database_migration', 'content_publish', 'production_deploy', 'security_change'];
+    if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || !allowed.includes(actionType) || typeof targetRef !== 'string' || targetRef.length > 200) {
+      res.status(400).json({ error: 'Demande de validation invalide.' }); return;
+    }
+    const id = 'approval-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'approval.requested', targetId: id, details: { title: title.trim(), description: description.trim(), actionType, targetRef, status: 'pending' } });
+    res.status(201).json({ approval: event });
+  } catch (error: unknown) {
+    console.error('Command Center approval request error:', error);
+    res.status(500).json({ error: 'Impossible d’enregistrer la demande de validation.' });
+  }
+});
+
+app.post('/api/admin/command-center/approvals/:id/decision', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const { decision, comment } = req.body || {};
+    if (!['approved', 'rejected'].includes(decision) || (comment !== undefined && (typeof comment !== 'string' || comment.length > 1000))) {
+      res.status(400).json({ error: 'Décision invalide.' }); return;
+    }
+    const events = await listCommandCenterEvents(200);
+    const request = events.find((event) => event.targetId === req.params.id && event.action === 'approval.requested');
+    if (!request) { res.status(404).json({ error: 'Demande de validation introuvable.' }); return; }
+    if (events.some((event) => event.targetId === req.params.id && event.action === 'approval.decided')) {
+      res.status(409).json({ error: 'Cette demande a déjà fait l’objet d’une décision.' }); return;
+    }
+    const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'approval.decided', targetId: req.params.id, details: { decision, comment: typeof comment === 'string' ? comment.trim() : '', executionTriggered: false } });
+    res.json({ decision: event, executionTriggered: false });
+  } catch (error: unknown) {
+    console.error('Command Center decision error:', error);
+    res.status(500).json({ error: 'Impossible d’enregistrer la décision.' });
   }
 });
 
