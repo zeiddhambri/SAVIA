@@ -292,7 +292,13 @@ app.post('/api/learning/assessment', requireAuth, async (req: AuthRequest, res) 
 // Parent Space
 app.post('/api/parents/children', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['parent', 'admin'],
+      'La gestion des dossiers enfants est réservée aux parents.',
+    );
+    if (!user) return;
     const { childName, gradeCode, schoolName } = req.body || {};
     if (typeof childName !== 'string' || childName.trim().length < 2 || typeof gradeCode !== 'string') {
       res.status(400).json({ error: 'Prénom et classe de l’enfant requis.' });
@@ -309,7 +315,13 @@ app.post('/api/parents/children', requireAuth, async (req: AuthRequest, res) => 
 
 app.patch('/api/parents/children/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['parent', 'admin'],
+      'La gestion des dossiers enfants est réservée aux parents.',
+    );
+    if (!user) return;
     const childId = Number(req.params.id);
     const { tutorAllowed } = req.body || {};
     if (!Number.isInteger(childId) || typeof tutorAllowed !== 'boolean') {
