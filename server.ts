@@ -1211,7 +1211,6 @@ app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
     subjectName,
     chapterTitle,
     chapterSummary,
-    history,
     companionGender,
     mistakePatterns,
     studentFirstName,
@@ -1284,7 +1283,6 @@ app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
       mistakePatterns: Array.isArray(mistakePatterns)
         ? mistakePatterns.filter((m): m is string => typeof m === 'string').slice(0, 5)
         : [],
-      clientHistory: Array.isArray(history) ? history : [],
     });
 
     await logAiUsage({
