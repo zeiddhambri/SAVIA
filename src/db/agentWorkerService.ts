@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import { agentTasks, pedagogicalLessons } from './schema.ts';
 
@@ -152,7 +152,7 @@ export async function getAgentTaskQueueSnapshot() {
   const rows = await db.select({
     status: agentTasks.status,
     count: sql<number>`count(*)::int`,
-  }).from(agentTasks).groupBy(agentTasks.status);
+  }).from(agentTasks).where(ne(agentTasks.taskType, 'worker_heartbeat')).groupBy(agentTasks.status);
   return {
     generatedAt: new Date().toISOString(),
     counts: Object.fromEntries(rows.map((row) => [row.status, row.count])),
@@ -173,6 +173,44 @@ export async function listRecentAgentTasks(limit = 30) {
     createdAt: agentTasks.createdAt,
     updatedAt: agentTasks.updatedAt,
   }).from(agentTasks)
+    .where(ne(agentTasks.taskType, 'worker_heartbeat'))
     .orderBy(sql`${agentTasks.createdAt} desc`)
     .limit(Math.min(Math.max(limit, 1), 100));
+}
+
+export async function recordWorkerHeartbeat(workerId: string): Promise<void> {
+  const now = new Date();
+  await db.insert(agentTasks).values({
+    dedupeKey: `worker-heartbeat:${workerId}`,
+    taskType: 'worker_heartbeat',
+    payloadJson: {},
+    status: 'completed',
+    attempts: 0,
+    maxAttempts: 1,
+    availableAt: now,
+    resultJson: { lastSeenAt: now.toISOString() },
+    updatedAt: now,
+  }).onConflictDoUpdate({
+    target: agentTasks.dedupeKey,
+    set: {
+      status: 'completed',
+      resultJson: { lastSeenAt: now.toISOString() },
+      updatedAt: now,
+    },
+  });
+}
+
+export async function getLatestWorkerHeartbeat() {
+  const [row] = await db.select({
+    lastSeenAt: agentTasks.updatedAt,
+  }).from(agentTasks)
+    .where(eq(agentTasks.taskType, 'worker_heartbeat'))
+    .orderBy(desc(agentTasks.updatedAt))
+    .limit(1);
+  if (!row) return null;
+  const lastSeenAt = row.lastSeenAt.toISOString();
+  return {
+    lastSeenAt,
+    isFresh: Date.now() - row.lastSeenAt.getTime() < 3 * 60 * 1000,
+  };
 }
