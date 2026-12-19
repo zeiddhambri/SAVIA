@@ -14,19 +14,37 @@ set -euo pipefail
 SERVICE="${SERVICE:-savia-agent-worker}"
 DRY_RUN="${DRY_RUN:-1}"
 
-COMMANDS=(
-  "gcloud builds submit --project ${PROJECT_ID} --config infra/gcp/cloudbuild-worker.yaml --substitutions=_IMAGE=${ARTIFACT_IMAGE} ."
-  "gcloud run deploy ${SERVICE} --project ${PROJECT_ID} --region ${REGION} --image ${ARTIFACT_IMAGE} --service-account ${WORKER_RUNTIME_SA} --no-allow-unauthenticated --min 1 --max 2 --concurrency 1 --cpu 1 --memory 1Gi --timeout 900 --set-env-vars SQL_HOST=${SQL_HOST},SQL_USER=${SQL_USER},SQL_DB_NAME=${SQL_DB_NAME},SAVIA_AGENT_MODEL=gemini-4-hydrogen,WORKER_BATCH_SIZE=3 --set-secrets SQL_PASSWORD=${SQL_PASSWORD_SECRET}:latest,GEMINI_API_KEY=${GEMINI_API_KEY_SECRET}:latest"
+build_cmd=(gcloud builds submit --project "$PROJECT_ID" --config infra/gcp/cloudbuild-worker.yaml --substitutions "_IMAGE=$ARTIFACT_IMAGE" .)
+deploy_cmd=(
+  gcloud run deploy "$SERVICE"
+  --project "$PROJECT_ID"
+  --region "$REGION"
+  --image "$ARTIFACT_IMAGE"
+  --service-account "$WORKER_RUNTIME_SA"
+  --no-allow-unauthenticated
+  --min 1
+  --max 2
+  --concurrency 1
+  --cpu 1
+  --memory 1Gi
+  --timeout 900
+  --set-env-vars "SQL_HOST=$SQL_HOST,SQL_USER=$SQL_USER,SQL_DB_NAME=$SQL_DB_NAME,SAVIA_AGENT_MODEL=gemini-4-hydrogen,WORKER_BATCH_SIZE=3"
+  --set-secrets "SQL_PASSWORD=$SQL_PASSWORD_SECRET:latest,GEMINI_API_KEY=$GEMINI_API_KEY_SECRET:latest"
 )
 
-for command in "${COMMANDS[@]}"; do
-  printf '\n$ %s\n' "$command"
-  if [[ "$DRY_RUN" == "0" ]]; then
-    eval "$command"
-  fi
-done
+print_command() {
+  printf '$'
+  printf ' %q' "$@"
+  printf '\n'
+}
 
-if [[ "$DRY_RUN" != "0" ]]; then
+print_command "${build_cmd[@]}"
+if [[ "$DRY_RUN" == "0" ]]; then "${build_cmd[@]}"; fi
+
+print_command "${deploy_cmd[@]}"
+if [[ "$DRY_RUN" == "0" ]]; then "${deploy_cmd[@]}"; fi
+
+if [[ "$DRY_RUN" == "0" ]]; then
   WORKER_URL="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')"
   printf '\nWorker URL: %s\n' "$WORKER_URL"
   printf 'Next: grant roles/run.invoker to the dedicated Scheduler service account, then run setup-worker-scheduler.sh.\n'
