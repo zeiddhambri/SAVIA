@@ -128,8 +128,8 @@ export async function getPublishedCurriculumSample(limit = 30) {
     tunisiaAdaptationNote: pedagogicalLessons.tunisiaAdaptationNote,
   }).from(pedagogicalLessons)
     .where(eq(pedagogicalLessons.publicationStatus, 'published'))
-    .orderBy(asc(pedagogicalLessons.gradeCode), asc(pedagogicalLessons.subjectCode), asc(pedagogicalLessons.id))
-    .limit(Math.min(Math.max(limit, 1), 40));
+    .orderBy(sql`md5(${pedagogicalLessons.id}::text || current_date::text)`)
+    .limit(Math.min(Math.max(limit, 1), 12));
 }
 
 export async function getCurriculumCoverageSnapshot() {
