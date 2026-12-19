@@ -39,16 +39,16 @@ psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/002_agent_worker_least_privilege.sql
 ```
 
-Apply the fail-closed consent provenance migration. Legacy consent rows are marked `legacy_unknown` and do not count as explicit consent until a parent reaffirms them through the SAVIA consent controls:
-```bash
-psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
-  -v ON_ERROR_STOP=1 -f infra/gcp/migrations/004_fail_closed_consent_provenance.sql
-```
-
 Apply the curriculum provenance migration:
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/003_curriculum_provenance.sql
+```
+
+Apply the fail-closed consent provenance migration. Legacy consent rows are marked `legacy_unknown` and do not count as explicit consent until a parent reaffirms them through the SAVIA consent controls:
+```bash
+psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
+  -v ON_ERROR_STOP=1 -f infra/gcp/migrations/004_fail_closed_consent_provenance.sql
 ```
 
 Grant the existing SAVIA API database role read-only access to the queue so the admin Command Center can display worker status:
