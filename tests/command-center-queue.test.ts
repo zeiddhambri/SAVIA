@@ -11,6 +11,9 @@ import {
   getCommandCenterJobByMission,
   renewCommandCenterJobLease,
   cancelCommandCenterJob,
+  getCommandCenterWorkerStatus,
+  heartbeatCommandCenterWorker,
+  markCommandCenterWorkerStopped,
 } from '../src/db/commandCenterService.ts';
 import { commandCenterJobs } from '../src/db/schema.ts';
 
@@ -18,6 +21,15 @@ before(async () => {
   if (process.env.SAVIA_TEST_DATABASE !== '1' || process.env.SQL_DB_NAME !== 'savia_test') {
     throw new Error('Command Center queue tests require SAVIA_TEST_DATABASE=1 and SQL_DB_NAME=savia_test.');
   }
+
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS command_center_workers (
+    worker_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'active',
+    version TEXT NOT NULL DEFAULT 'unknown',
+    started_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+  )`);
 
   await db.execute(sql`CREATE TABLE IF NOT EXISTS command_center_jobs (
     id TEXT PRIMARY KEY,
@@ -167,4 +179,16 @@ test('pending queue capacity is bounded globally and per administrator', async (
     enqueueCommandCenterJob({ ...jobInput(), requestedByUserId: 99999 }),
     /Global Command Center queue capacity/,
   );
+});
+
+test('worker heartbeat reports online instances and records clean shutdown', async () => {
+  const workerId = `test-worker-${randomUUID()}`;
+  await heartbeatCommandCenterWorker(workerId, 'ci-test');
+  const online = await getCommandCenterWorkerStatus(90);
+  assert.equal(online.online, true);
+  assert.ok(online.workers.some((worker) => worker.workerId === workerId && worker.status === 'active'));
+
+  await markCommandCenterWorkerStopped(workerId);
+  const stopped = await getCommandCenterWorkerStatus(90);
+  assert.equal(stopped.workers.find((worker) => worker.workerId === workerId)?.status, 'offline');
 });
