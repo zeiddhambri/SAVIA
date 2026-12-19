@@ -2341,7 +2341,7 @@ app.get('/api/admin/command-center', requireAuth, async (req: AuthRequest, res) 
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
     if (!adminUser) return;
     const events = await listCommandCenterEvents(100);
-    res.json({ events });
+    res.json({ events, aiConfigured: Boolean(getGeminiClient()) });
   } catch (error: unknown) {
     console.error('Command Center read error:', error);
     res.status(500).json({ error: 'Impossible de charger le Command Center.' });
