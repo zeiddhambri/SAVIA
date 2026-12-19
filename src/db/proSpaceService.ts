@@ -22,6 +22,7 @@ import {
   users,
 } from './schema.ts';
 import { COMPLETE_CHAPTERS, SUBJECTS } from '../data/curriculumCatalog.ts';
+import { isAiTutorAccessAllowed } from '../lib/profileMutationPolicy.ts';
 import { CP_PEDAGOGICAL_LESSONS_SEED } from '../data/cpPedagogicalCatalog.ts';
 import type {
   ChildCompetencyItem,
@@ -478,7 +479,7 @@ export async function canStudentUseAiTutor(studentUserId: number): Promise<boole
     .where(eq(parentChildren.linkedStudentUserId, studentUserId))
     .limit(1);
 
-  if (!child || !child.tutorAllowed) return false;
+  if (!child) return false;
 
   const consentRows = await db
     .select({ scope: parentalConsents.consentScope, granted: parentalConsents.granted })
@@ -489,8 +490,13 @@ export async function canStudentUseAiTutor(studentUserId: number): Promise<boole
       inArray(parentalConsents.consentScope, ['ai_tutor', 'data_processing']),
     ));
 
-  return consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true)
-    && consentRows.some((row) => row.scope === 'data_processing' && row.granted === true);
+  return isAiTutorAccessAllowed({
+    role: 'student',
+    familyLinked: true,
+    tutorAllowed: child.tutorAllowed,
+    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true),
+    dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true),
+  });
 }
 
 export async function createParentChildPro(
