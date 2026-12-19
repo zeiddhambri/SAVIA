@@ -66,7 +66,7 @@ function assertSafeAgentOutput(result: {
   }
 }
 
-async function executeJob(job: Awaited<ReturnType<typeof claimNextCommandCenterJob>> & {}) {
+async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCommandCenterJob>>>) {
   if (!job) return;
   const profile = COMMAND_CENTER_AGENTS[job.agentId];
   if (!profile || (profile.id !== 'commander' && profile.team !== job.team)) {
@@ -93,14 +93,6 @@ async function executeJob(job: Awaited<ReturnType<typeof claimNextCommandCenterJ
 
   assertSafeAgentOutput(result);
 
-  await logAiUsage({
-    userId: job.requestedByUserId,
-    endpoint: 'command_center_worker',
-    modelName: 'gemini-4-hydrogen',
-    inputLengthChars: result.usage?.inputChars ?? job.title.length + job.description.length,
-    outputLengthChars: result.usage?.outputChars ?? result.summary.length + result.deliverable.length,
-  });
-
   const completed = await completeCommandCenterJob(job.id, job.leaseToken!, {
     summary: result.summary,
     deliverable: result.deliverable,
@@ -113,6 +105,18 @@ async function executeJob(job: Awaited<ReturnType<typeof claimNextCommandCenterJ
 
   if (!completed) {
     throw new Error('Worker lease was lost before the result could be committed.');
+  }
+
+  try {
+    await logAiUsage({
+      userId: job.requestedByUserId,
+      endpoint: 'command_center_worker',
+      modelName: 'gemini-4-hydrogen',
+      inputLengthChars: result.usage?.inputChars ?? job.title.length + job.description.length,
+      outputLengthChars: result.usage?.outputChars ?? result.summary.length + result.deliverable.length,
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'worker.usage_log_failed', jobId: job.id, error: error instanceof Error ? error.message.slice(0, 200) : 'unknown' }));
   }
 }
 
