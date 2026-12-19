@@ -8,6 +8,7 @@ import {
   failCommandCenterJob,
   getPublishedCurriculumContext,
   recordCommandCenterEvent,
+  renewCommandCenterJobLease,
 } from '../db/commandCenterService.ts';
 import { logAiUsage } from '../db/commercialService.ts';
 import {
@@ -69,6 +70,14 @@ function assertSafeAgentOutput(result: {
 
 async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCommandCenterJob>>>) {
   if (!job) return;
+  let leaseLost = false;
+  const heartbeat = setInterval(() => {
+    void renewCommandCenterJobLease(job.id, job.leaseToken!, leaseSeconds)
+      .then((renewed) => { if (!renewed) leaseLost = true; })
+      .catch(() => { leaseLost = true; });
+  }, Math.max(10000, Math.floor((leaseSeconds * 1000) / 3)));
+
+  try {
   const profile = COMMAND_CENTER_AGENTS[job.agentId];
   if (!profile || (profile.id !== 'commander' && profile.team !== job.team)) {
     throw new Error('Queued job references an unknown or unauthorized agent.');
@@ -93,6 +102,7 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
     : await runCommandCenterAgent(ai, profile, mission);
 
   assertSafeAgentOutput(result);
+  if (leaseLost) throw new Error('Worker lease renewal failed; result will not be committed by a stale worker.');
 
   const completed = await completeCommandCenterJob(job.id, job.leaseToken!, {
     summary: result.summary,
@@ -131,8 +141,10 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
   } catch (error) {
     console.error(JSON.stringify({ event: 'worker.usage_log_failed', jobId: job.id, error: error instanceof Error ? error.message.slice(0, 200) : 'unknown' }));
   }
+  } finally {
+    clearInterval(heartbeat);
+  }
 }
-
 async function runWorkerLoop() {
   console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, leaseSeconds }));
   while (!stopping) {
