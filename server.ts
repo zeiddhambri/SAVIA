@@ -96,6 +96,7 @@ import {
 } from './src/db/commercialService.ts';
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
+import { getSelfProfileMutationError } from './src/lib/profileMutationPolicy.ts';
 import { claimCommandCenterMission, decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
@@ -199,12 +200,9 @@ app.patch('/api/account/profile', requireAuth, async (req: AuthRequest, res) => 
   try {
     const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
     const profileInput = req.body || {};
-    if (profileInput.role !== undefined && profileInput.role !== user.role) {
-      res.status(403).json({ error: 'Le changement de rôle nécessite une validation administrative.' });
-      return;
-    }
-    if (Object.prototype.hasOwnProperty.call(profileInput, 'parentalConsentVerified')) {
-      res.status(403).json({ error: 'Le statut de consentement parental ne peut pas être modifié depuis le profil.' });
+    const profileMutationError = getSelfProfileMutationError(user.role, profileInput);
+    if (profileMutationError) {
+      res.status(403).json({ error: profileMutationError });
       return;
     }
     const { gradeCode, displayName, weeklyGoalMinutes, specialties } = profileInput;
