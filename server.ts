@@ -98,7 +98,7 @@ import {
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { getSelfProfileMutationError } from './src/lib/profileMutationPolicy.ts';
-import { claimCommandCenterMission, decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { cancelCommandCenterJob, claimCommandCenterMission, decideCommandCenterApproval, enqueueCommandCenterJob, getCommandCenterJob, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -2400,6 +2400,102 @@ app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequ
   } catch (error: unknown) {
     console.error('Command Center mission error:', error);
     res.status(500).json({ error: 'Impossible d’enregistrer la mission.' });
+  }
+});
+
+// Durable background execution: the API only enqueues; the separate worker performs Gemini calls.
+app.post('/api/admin/command-center/missions/:id/queue', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+
+    const events = await listCommandCenterEvents(200);
+    const created = events.find((event) => event.targetId === req.params.id && event.action === 'mission.created');
+    if (!created) { res.status(404).json({ error: 'Mission introuvable.' }); return; }
+
+    const details = JSON.parse(created.details) as {
+      title?: unknown; description?: unknown; agentId?: unknown; team?: unknown;
+      gradeCode?: unknown; subjectCode?: unknown; executionEnabled?: unknown;
+    };
+    const profile = typeof details.agentId === 'string' ? COMMAND_CENTER_AGENTS[details.agentId] : undefined;
+    if (
+      details.executionEnabled !== false ||
+      !profile ||
+      !['BUILD', 'INTELLIGENCE'].includes(String(details.team)) ||
+      (profile.id !== 'commander' && profile.team !== details.team) ||
+      typeof details.title !== 'string' ||
+      typeof details.description !== 'string' ||
+      details.description.length > 2000
+    ) {
+      res.status(400).json({ error: 'Configuration de mission non autorisée.' });
+      return;
+    }
+    if (containsPromptInjection(details.title + '\\n' + details.description)) {
+      res.status(400).json({ error: 'La mission contient des instructions non autorisées.' });
+      return;
+    }
+    if (detectMinorSafetyIssue(details.title + ' ' + details.description)) {
+      res.status(400).json({ error: 'Ne saisis aucune donnée personnelle ou information privée d’élève dans une mission.' });
+      return;
+    }
+
+    const gradeCode = typeof details.gradeCode === 'string' ? details.gradeCode : 'CP';
+    const subjectCode = typeof details.subjectCode === 'string' ? details.subjectCode : 'all';
+    const queued = await enqueueCommandCenterJob({
+      missionId: req.params.id,
+      idempotencyKey: `command-center:${req.params.id}:v1`,
+      requestedByUserId: adminUser.id,
+      team: details.team as 'BUILD' | 'INTELLIGENCE',
+      agentId: profile.id,
+      title: details.title.trim(),
+      description: details.description.trim(),
+      gradeCode,
+      subjectCode,
+    });
+
+    if (queued.created) {
+      await recordCommandCenterEvent({
+        actorUserId: adminUser.id,
+        action: 'mission.queued',
+        targetId: req.params.id,
+        details: { jobId: queued.job.id, workerExecution: true, status: queued.job.status },
+      });
+    }
+
+    res.status(queued.created ? 202 : 200).json({
+      job: queued.job,
+      created: queued.created,
+      workerExecution: true,
+    });
+  } catch (error: unknown) {
+    console.error('Command Center enqueue error:', error);
+    res.status(500).json({ error: 'Impossible de placer la mission dans la file durable.' });
+  }
+});
+
+app.get('/api/admin/command-center/jobs/:id', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const job = await getCommandCenterJob(req.params.id);
+    if (!job) { res.status(404).json({ error: 'Tâche introuvable.' }); return; }
+    res.json({ job });
+  } catch (error: unknown) {
+    console.error('Command Center job read error:', error);
+    res.status(500).json({ error: 'Impossible de lire l’état de la tâche.' });
+  }
+});
+
+app.post('/api/admin/command-center/jobs/:id/cancel', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const cancelled = await cancelCommandCenterJob(req.params.id);
+    if (!cancelled) { res.status(409).json({ error: 'La tâche est déjà terminée, annulée ou introuvable.' }); return; }
+    res.json({ cancelled: true });
+  } catch (error: unknown) {
+    console.error('Command Center job cancellation error:', error);
+    res.status(500).json({ error: 'Impossible d’annuler la tâche.' });
   }
 });
 
