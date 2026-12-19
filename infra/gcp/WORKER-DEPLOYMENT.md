@@ -12,6 +12,7 @@ The worker is a separate process from the web API. The API validates and enqueue
 - Admin-only enqueue, status and cancellation endpoints.
 - Worker health endpoints at /healthz and /readyz.
 - Sequential processing per worker instance; no external tools are enabled for agents.
+- Queue capacity is bounded at 100 pending jobs globally and 10 per admin; the short enqueue transaction serializes quota checks.
 
 ## Preconditions
 
@@ -103,10 +104,12 @@ Do not run destructive tests against production.
 
 - Monitor Cloud Run instance health, queue depth by status, job age, retry count, dead-letter count, Gemini usage and database connection saturation.
 - A dead-letter job is not silently replayed. Investigate the recorded failure, then create a new reviewed mission with a new mission ID.
+- Cancellation fences the worker from committing a result; it cannot guarantee interruption of a Gemini request already in flight, so a cancellation may still incur that request's cost.
 - To pause execution, set the worker minimum instances to 0 or disable the service. Queued rows remain durable in Cloud SQL.
 - To roll back code, deploy the previous reviewed image. Do not drop the queue table during rollback.
 - Keep migration 006 additive. Do not delete queued/running jobs during deployment rollback.
 - The worker has no student-record access and no external tool execution. Any future expansion requires a separate permission and data-governance review.
+- This worker uses Cloud SQL as the durable queue and polls under row leases; Cloud Tasks is not part of this implementation and is not required for its correctness.
 
 ## Production boundary
 
