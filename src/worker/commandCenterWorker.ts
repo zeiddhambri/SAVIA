@@ -7,6 +7,7 @@ import {
   completeCommandCenterJob,
   failCommandCenterJob,
   getPublishedCurriculumContext,
+  recordCommandCenterEvent,
 } from '../db/commandCenterService.ts';
 import { logAiUsage } from '../db/commercialService.ts';
 import {
@@ -107,6 +108,18 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
     throw new Error('Worker lease was lost before the result could be committed.');
   }
 
+  await recordCommandCenterEvent({
+    actorUserId: job.requestedByUserId,
+    action: 'mission.completed',
+    targetId: job.missionId,
+    details: {
+      agentId: job.agentId,
+      result,
+      executionMode: 'durable-worker',
+      toolsEnabled: false,
+    },
+  });
+
   try {
     await logAiUsage({
       userId: job.requestedByUserId,
@@ -132,6 +145,12 @@ async function runWorkerLoop() {
       }
 
       console.info(JSON.stringify({ event: 'job.claimed', workerId, jobId: job.id, missionId: job.missionId, attempt: job.attempts }));
+      await recordCommandCenterEvent({
+        actorUserId: job.requestedByUserId,
+        action: 'mission.started',
+        targetId: job.missionId,
+        details: { agentId: job.agentId, executionMode: 'durable-worker', jobId: job.id },
+      });
       try {
         await executeJob(job);
         console.info(JSON.stringify({ event: 'job.completed', workerId, jobId: job.id }));
@@ -139,6 +158,14 @@ async function runWorkerLoop() {
         const message = error instanceof Error ? error.message : 'Unknown worker failure';
         const delay = Math.min(300, 10 * 2 ** Math.max(0, job.attempts - 1));
         const outcome = await failCommandCenterJob(job.id, job.leaseToken!, message, delay);
+        if (outcome === 'dead_letter') {
+          await recordCommandCenterEvent({
+            actorUserId: job.requestedByUserId,
+            action: 'mission.failed',
+            targetId: job.missionId,
+            details: { agentId: job.agentId, executionMode: 'durable-worker', jobId: job.id, error: 'Worker exhausted bounded retries.' },
+          });
+        }
         console.error(JSON.stringify({ event: 'job.failed', workerId, jobId: job.id, outcome, error: message.slice(0, 300) }));
       }
     } catch (error: unknown) {
