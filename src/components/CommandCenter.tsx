@@ -20,6 +20,12 @@ const agents = [
   { id: 'creative', name: 'CREATIVE', team: 'BUILD', role: 'UX, identité visuelle et contenus', level: 'L1', icon: Sparkles },
   { id: 'quality', name: 'QUALITY', team: 'BUILD', role: 'Tests, revue et contrôle qualité', level: 'L1', icon: ShieldCheck },
   { id: 'strategist', name: 'STRATEGIST', team: 'BUILD', role: 'Analyse produit et priorisation', level: 'L1', icon: Activity },
+  { id: 'frontend', name: 'FRONTEND', team: 'BUILD', role: 'Interfaces React, accessibilité et performance web', level: 'L2', icon: Code2 },
+  { id: 'backend', name: 'BACKEND', team: 'BUILD', role: 'API Express, services métier et intégrations', level: 'L2', icon: Code2 },
+  { id: 'data', name: 'DATA', team: 'BUILD', role: 'Modèle de données, qualité et analytics', level: 'L2', icon: Activity },
+  { id: 'security', name: 'SECURITY', team: 'BUILD', role: 'Threat modeling, contrôle d’accès et protection des mineurs', level: 'L1', icon: ShieldCheck },
+  { id: 'devops', name: 'DEVOPS', team: 'BUILD', role: 'CI/CD, observabilité et fiabilité des environnements', level: 'L2', icon: Workflow },
+  { id: 'research', name: 'RESEARCH', team: 'BUILD', role: 'Veille EdTech, benchmark et preuves d’efficacité', level: 'L1', icon: Activity },
   { id: 'tutor', name: 'TUTOR', team: 'INTELLIGENCE', role: 'Accompagnement pédagogique des élèves', level: 'L1', icon: GraduationCap },
   { id: 'pedago', name: 'PEDAGO', team: 'INTELLIGENCE', role: 'Alignement aux programmes et progressions', level: 'L1', icon: GraduationCap },
   { id: 'math', name: 'MATH', team: 'INTELLIGENCE', role: 'Explications et exercices de mathématiques', level: 'L1', icon: Bot },
@@ -28,6 +34,13 @@ const agents = [
   { id: 'parent', name: 'PARENT', team: 'INTELLIGENCE', role: 'Synthèses destinées aux familles', level: 'L1', icon: Users },
   { id: 'teacher', name: 'TEACHER', team: 'INTELLIGENCE', role: 'Assistance aux enseignants', level: 'L1', icon: Users },
   { id: 'progress', name: 'PROGRESS', team: 'INTELLIGENCE', role: 'Suivi des progrès et recommandations', level: 'L1', icon: Activity },
+  { id: 'french', name: 'FRENCH', team: 'INTELLIGENCE', role: 'Lecture, grammaire, orthographe et rédaction française', level: 'L1', icon: Bot },
+  { id: 'arabic', name: 'ARABIC', team: 'INTELLIGENCE', role: 'Arabe littéral, lecture et expression', level: 'L1', icon: Bot },
+  { id: 'english', name: 'ENGLISH', team: 'INTELLIGENCE', role: 'Anglais, compréhension et expression orale/écrite', level: 'L1', icon: Bot },
+  { id: 'science', name: 'SCIENCE', team: 'INTELLIGENCE', role: 'Sciences, expérimentation et raisonnement scientifique', level: 'L1', icon: GraduationCap },
+  { id: 'history', name: 'HISTORY & GEO', team: 'INTELLIGENCE', role: 'Histoire, géographie et éducation civique', level: 'L1', icon: GraduationCap },
+  { id: 'coding', name: 'CODING', team: 'INTELLIGENCE', role: 'Pensée informatique et initiation au code', level: 'L1', icon: Bot },
+  { id: 'orientation', name: 'ORIENTATION', team: 'INTELLIGENCE', role: 'Découverte des métiers et orientation scolaire', level: 'L1', icon: GraduationCap },
 ];
 
 const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
@@ -160,7 +173,7 @@ export function CommandCenter() {
 
       {tab === 'overview' && <>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Metric label="Agents référencés" value="14" note="6 BUILD · 8 INTELLIGENCE" icon={Bot}/>
+          <Metric label="Agents référencés" value="27" note="12 BUILD · 15 INTELLIGENCE" icon={Bot}/>
           <Metric label="Agents actifs" value="0" note="Activation désactivée par sécurité" icon={PauseCircle}/>
           <Metric label="Missions en cours" value="0" note="Aucune mission exécutée" icon={Workflow}/>
           <Metric label="Validations en attente" value="0" note="Aucune action à approuver" icon={CheckCircle2}/>
@@ -169,8 +182,8 @@ export function CommandCenter() {
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between"><h2 className="font-pro text-lg font-extrabold text-slate-900">Deux équipes spécialisées</h2><button onClick={() => setTab('agents')} className="inline-flex items-center gap-1 text-xs font-bold text-violet-700">Voir les agents <ArrowRight size={14}/></button></div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-violet-100 bg-violet-50/60 p-4"><div className="flex items-center gap-2 font-extrabold text-violet-900"><Code2 size={18}/> BUILD TEAM</div><p className="mt-2 text-sm text-slate-600">Conçoit et améliore le produit, le code, l’architecture et l’expérience utilisateur.</p><p className="mt-3 text-xs font-bold text-violet-700">6 agents · accès développement uniquement</p></div>
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4"><div className="flex items-center gap-2 font-extrabold text-emerald-900"><GraduationCap size={18}/> INTELLIGENCE TEAM</div><p className="mt-2 text-sm text-slate-600">Prépare les expériences pédagogiques pour élèves, parents et enseignants.</p><p className="mt-3 text-xs font-bold text-emerald-700">8 agents · aucune donnée élève réelle</p></div>
+              <div className="rounded-xl border border-violet-100 bg-violet-50/60 p-4"><div className="flex items-center gap-2 font-extrabold text-violet-900"><Code2 size={18}/> BUILD TEAM</div><p className="mt-2 text-sm text-slate-600">Conçoit et améliore le produit, le code, l’architecture et l’expérience utilisateur.</p><p className="mt-3 text-xs font-bold text-violet-700">12 agents · accès développement uniquement</p></div>
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-4"><div className="flex items-center gap-2 font-extrabold text-emerald-900"><GraduationCap size={18}/> INTELLIGENCE TEAM</div><p className="mt-2 text-sm text-slate-600">Prépare les expériences pédagogiques pour élèves, parents et enseignants.</p><p className="mt-3 text-xs font-bold text-emerald-700">15 agents · aucune donnée élève réelle</p></div>
             </div>
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -183,7 +196,7 @@ export function CommandCenter() {
       </>}
 
       {tab === 'agents' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="font-pro text-xl font-extrabold text-slate-900">Registre des agents</h2><p className="mt-1 text-sm text-slate-500">Catalogue initial · aucun agent n’est encore connecté à un moteur d’exécution.</p></div><div className="flex gap-1 rounded-xl bg-slate-100 p-1">{(['ALL','BUILD','INTELLIGENCE'] as const).map((v)=><button key={v} onClick={()=>setTeam(v)} className={`rounded-lg px-3 py-2 text-xs font-bold ${team===v?'bg-white text-slate-900 shadow-sm':'text-slate-500'}`}>{v==='ALL'?'Tous':v}</button>)}</div></div>
+        <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="font-pro text-xl font-extrabold text-slate-900">Registre des agents</h2><p className="mt-1 text-sm text-slate-500">27 agents spécialisés · catalogue extensible · exécution soumise aux politiques serveur.</p></div><div className="flex gap-1 rounded-xl bg-slate-100 p-1">{(['ALL','BUILD','INTELLIGENCE'] as const).map((v)=><button key={v} onClick={()=>setTeam(v)} className={`rounded-lg px-3 py-2 text-xs font-bold ${team===v?'bg-white text-slate-900 shadow-sm':'text-slate-500'}`}>{v==='ALL'?'Tous':v}</button>)}</div></div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visibleAgents.map((agent) => { const Icon = agent.icon; return <article key={agent.id} className="rounded-xl border border-slate-200 p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="rounded-xl bg-slate-100 p-2.5 text-slate-600"><Icon size={19}/></span><div><h3 className="font-extrabold text-slate-900">{agent.name}</h3><p className="text-[10px] font-bold tracking-wider text-slate-400">{agent.team}</p></div></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600">INACTIF</span></div><p className="mt-3 min-h-10 text-sm text-slate-600">{agent.role}</p><div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs"><span className="text-slate-500">Niveau d’accès</span><span className="font-extrabold text-violet-700">{agent.level}</span></div></article>; })}</div>
       </section>}
 
