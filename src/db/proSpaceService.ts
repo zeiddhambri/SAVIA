@@ -22,7 +22,7 @@ import {
   users,
 } from './schema.ts';
 import { COMPLETE_CHAPTERS, SUBJECTS } from '../data/curriculumCatalog.ts';
-import { isAiTutorAccessAllowed } from '../lib/profileMutationPolicy.ts';
+import { isAiTutorAccessAllowed, isExplicitParentalConsent } from '../lib/profileMutationPolicy.ts';
 import { CP_PEDAGOGICAL_LESSONS_SEED } from '../data/cpPedagogicalCatalog.ts';
 import type {
   ChildCompetencyItem,
@@ -495,7 +495,7 @@ export async function canStudentUseAiTutor(studentUserId: number): Promise<boole
     role: 'student',
     familyLinked: true,
     tutorAllowed: child.tutorAllowed,
-    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true && row.consentSource === 'parent_action'),
+    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && isExplicitParentalConsent({ granted: row.granted, consentSource: row.consentSource })),
     dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true && row.consentSource === 'parent_action'),
   });
 }
