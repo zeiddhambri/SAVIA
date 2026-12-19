@@ -4,7 +4,7 @@
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'savia_agent_worker') THEN
-    CREATE ROLE savia_agent_worker LOGIN;
+    EXECUTE 'CREATE ROLE savia_agent_worker LOGIN';
   END IF;
 END
 $$;
