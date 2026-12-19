@@ -123,6 +123,8 @@ const OFFICIAL_SOURCE_WATCHLIST = [
   { key: 'efe-homologation', url: 'https://www.education.gouv.fr/les-etablissements-d-enseignement-francais-l-etranger-8312' },
   { key: 'homologation-procedure', url: 'https://eduscol.education.gouv.fr/5127/l-homologation-principes-et-procedure' },
   { key: 'science-technology-2026', url: 'https://www.education.gouv.fr/bo/2026/Hebdo24/MENE2611650A' },
+  { key: 'cycle-2-science-resources', url: 'https://eduscol.education.gouv.fr/7055/ressources-d-accompagnement-pour-questionner-le-monde-du-vivant-de-la-matiere-et-des-objets-sciences-et-technologie-au-cycle-2' },
+  { key: 'cycle-3-science-resources', url: 'https://eduscol.education.gouv.fr/6878/ressources-d-accompagnement-du-programme-de-sciences-et-technologie-au-cycle-3' },
 ] as const;
 
 async function runOfficialSourceWatchAgent(): Promise<Record<string, unknown>> {
