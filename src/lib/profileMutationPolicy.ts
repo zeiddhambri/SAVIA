@@ -31,3 +31,14 @@ export function isAiTutorAccessAllowed(input: {
     && input.aiTutorConsent
     && input.dataProcessingConsent;
 }
+
+/**
+ * Only a recorded parent action is evidence of explicit consent.
+ * Legacy rows and system defaults must never authorize processing.
+ */
+export function isExplicitParentalConsent(input: {
+  granted: boolean;
+  consentSource: string;
+}): boolean {
+  return input.granted && input.consentSource === 'parent_action';
+}
