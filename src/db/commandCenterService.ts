@@ -271,6 +271,27 @@ export async function claimNextCommandCenterJob(
   });
 }
 
+export async function renewCommandCenterJobLease(
+  jobId: string,
+  leaseToken: string,
+  leaseSeconds = 900,
+): Promise<boolean> {
+  const now = new Date();
+  const [renewed] = await db
+    .update(commandCenterJobs)
+    .set({
+      leaseExpiresAt: new Date(now.getTime() + Math.max(30, leaseSeconds) * 1000),
+      updatedAt: now,
+    })
+    .where(and(
+      eq(commandCenterJobs.id, jobId),
+      eq(commandCenterJobs.status, 'running'),
+      eq(commandCenterJobs.leaseToken, leaseToken),
+    ))
+    .returning({ id: commandCenterJobs.id });
+  return Boolean(renewed);
+}
+
 export async function completeCommandCenterJob(
   jobId: string,
   leaseToken: string,
