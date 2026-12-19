@@ -2356,6 +2356,8 @@ app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequ
     if (typeof title !== 'string' || title.trim().length < 4 || title.length > 160 || typeof description !== 'string' || description.length > 2000 || typeof agentId !== 'string' || !COMMAND_CENTER_AGENTS[agentId] || !['BUILD', 'INTELLIGENCE'].includes(team) || COMMAND_CENTER_AGENTS[agentId].team !== team) {
       res.status(400).json({ error: 'Données de mission invalides.' }); return;
     }
+    if (containsPromptInjection(title + '\\n' + description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
+    if (detectMinorSafetyIssue(title + ' ' + description)) { res.status(400).json({ error: 'Ne saisis aucune donnée personnelle, coordonnée ou information privée d’élève dans une mission du Command Center.' }); return; }
     const id = 'mission-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.created', targetId: id, details: { title: title.trim(), description: description.trim(), agentId, team, priority: ['low', 'normal', 'high'].includes(priority) ? priority : 'normal', status: 'draft', executionEnabled: false } });
     res.status(201).json({ mission: event });
