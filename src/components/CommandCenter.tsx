@@ -93,11 +93,10 @@ export function CommandCenter() {
   const approvalRequests = useMemo(() => events.filter((event) => event.action === 'approval.requested'), [events]);
   const decisions = useMemo(() => new Set(events.filter((event) => event.action === 'approval.decided').map((event) => event.targetId)), [events]);
   const pendingApprovals = approvalRequests.filter((event) => !decisions.has(event.targetId));
-  const activeMissionIds = events
+  const activeAgentCount = new Set(events
     .filter((event) => event.action === 'mission.started')
     .filter((event) => !events.some((other) => other.targetId === event.targetId && ['mission.completed', 'mission.failed'].includes(other.action)))
-    .map((event) => event.targetId);
-  const activeAgentCount = new Set(activeMissionIds.map((id) => missions.find((mission) => mission.targetId === id)?.targetId).filter(Boolean)).size;
+    .map((event) => String(eventDetails(event).agentId || event.targetId))).size;
 
   const createMission = async () => {
     const selected = agents.find((agent) => agent.id === missionAgent);
