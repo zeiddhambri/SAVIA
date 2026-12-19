@@ -35,6 +35,50 @@ export async function recordCommandCenterEvent(input: {
   return event as CommandCenterEvent;
 }
 
+export type MissionClaimResult =
+  | { status: 'not_found' }
+  | { status: 'already_started' }
+  | { status: 'claimed'; event: CommandCenterEvent };
+
+/**
+ * Atomically claims a mission before any external Gemini call.
+ * The transaction-scoped advisory lock serializes competing requests for
+ * the same mission. The model call must happen only after this transaction
+ * commits so no database lock is held during generation.
+ */
+export async function claimCommandCenterMission(input: {
+  targetId: string;
+  actorUserId: number;
+  agentId: string;
+}): Promise<MissionClaimResult> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`savia-command-center-mission:${input.targetId}`}))`);
+
+    const [created] = await tx.select({ id: auditLogs.id }).from(auditLogs).where(and(
+      eq(auditLogs.targetType, 'command_center'),
+      eq(auditLogs.targetId, input.targetId),
+      eq(auditLogs.action, 'mission.created'),
+    )).limit(1);
+    if (!created) return { status: 'not_found' };
+
+    const [existingStart] = await tx.select({ id: auditLogs.id }).from(auditLogs).where(and(
+      eq(auditLogs.targetType, 'command_center'),
+      eq(auditLogs.targetId, input.targetId),
+      sql`${auditLogs.action} in ('mission.started', 'mission.completed', 'mission.failed')`,
+    )).limit(1);
+    if (existingStart) return { status: 'already_started' };
+
+    const [event] = await tx.insert(auditLogs).values({
+      actorUserId: input.actorUserId,
+      action: 'mission.started',
+      targetType: 'command_center',
+      targetId: input.targetId,
+      details: JSON.stringify({ agentId: input.agentId, executionMode: 'text-only', toolsEnabled: false }),
+    }).returning();
+    return { status: 'claimed', event: event as CommandCenterEvent };
+  });
+}
+
 export async function decideCommandCenterApproval(input: {
   targetId: string;
   actorUserId: number;
