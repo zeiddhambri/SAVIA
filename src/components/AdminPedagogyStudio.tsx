@@ -70,6 +70,13 @@ export const AdminPedagogyStudio: React.FC<AdminPedagogyStudioProps> = ({
   const [refTitle, setRefTitle] = useState('');
   const [refVersion, setRefVersion] = useState('v2.1');
   const [refSource, setRefSource] = useState('');
+  const [refSourceUrl, setRefSourceUrl] = useState('');
+  const [refAuthority, setRefAuthority] = useState('Ministère de l’Éducation nationale');
+  const [refPublishedAt, setRefPublishedAt] = useState('');
+  const [refEffectiveFrom, setRefEffectiveFrom] = useState('2026-2027');
+  const [refEffectiveTo, setRefEffectiveTo] = useState('');
+  const [refSupersedesCode, setRefSupersedesCode] = useState('');
+  const [refVerificationStatus, setRefVerificationStatus] = useState<'unverified' | 'source_verified' | 'pedagogically_reviewed'>('unverified');
   const [refTunisia, setRefTunisia] = useState('');
   const [refDisclaimer, setRefDisclaimer] = useState('');
 
@@ -139,6 +146,13 @@ export const AdminPedagogyStudio: React.FC<AdminPedagogyStudioProps> = ({
           setRefTitle(r.title);
           setRefVersion(r.versionLabel);
           setRefSource(r.sourceReference);
+          setRefSourceUrl(r.sourceUrl || '');
+          setRefAuthority(r.sourceAuthority || 'Ministère de l’Éducation nationale');
+          setRefPublishedAt(r.sourcePublishedAt ? r.sourcePublishedAt.slice(0, 10) : '');
+          setRefEffectiveFrom(r.effectiveFromSchoolYear || r.schoolYear);
+          setRefEffectiveTo(r.effectiveToSchoolYear || '');
+          setRefSupersedesCode(r.supersedesCode || '');
+          setRefVerificationStatus(r.verificationStatus || 'unverified');
           setRefTunisia(r.tunisiaAdaptationSummary);
           setRefDisclaimer(r.nonOfficialDisclaimer);
         }
@@ -214,6 +228,13 @@ export const AdminPedagogyStudio: React.FC<AdminPedagogyStudioProps> = ({
         versionLabel: refVersion,
         sourceTitle: refTitle,
         sourceReference: refSource,
+        sourceUrl: refSourceUrl,
+        sourceAuthority: refAuthority,
+        sourcePublishedAt: refPublishedAt || undefined,
+        effectiveFromSchoolYear: refEffectiveFrom,
+        effectiveToSchoolYear: refEffectiveTo,
+        supersedesCode: refSupersedesCode,
+        ...(mode === 'admin' ? { verificationStatus: refVerificationStatus } : {}),
         tunisiaAdaptationSummary: refTunisia,
         nonOfficialDisclaimer: refDisclaimer,
       }),
@@ -1056,6 +1077,39 @@ export const AdminPedagogyStudio: React.FC<AdminPedagogyStudioProps> = ({
               placeholder="Source documentaire (ex. Repères annuels BOEN Cycle 2)"
               className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"
             />
+            <input
+              value={refAuthority}
+              onChange={(e) => setRefAuthority(e.target.value)}
+              placeholder="Autorité émettrice (ex. Ministère de l’Éducation nationale)"
+              className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"
+            />
+            <input
+              value={refSourceUrl}
+              onChange={(e) => setRefSourceUrl(e.target.value)}
+              placeholder="URL officielle de la source"
+              className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[11px] font-semibold text-slate-600">Date de publication
+                <input type="date" value={refPublishedAt} onChange={(e) => setRefPublishedAt(e.target.value)} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"/>
+              </label>
+              <label className="text-[11px] font-semibold text-slate-600">Applicable à partir de
+                <input value={refEffectiveFrom} onChange={(e) => setRefEffectiveFrom(e.target.value)} placeholder="2026-2027" className="mt-1 w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"/>
+              </label>
+              <label className="text-[11px] font-semibold text-slate-600">Applicable jusqu’à
+                <input value={refEffectiveTo} onChange={(e) => setRefEffectiveTo(e.target.value)} placeholder="Laisser vide si en vigueur" className="mt-1 w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"/>
+              </label>
+              <label className="text-[11px] font-semibold text-slate-600">Version remplacée
+                <input value={refSupersedesCode} onChange={(e) => setRefSupersedesCode(e.target.value)} placeholder="Code antérieur" className="mt-1 w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"/>
+              </label>
+            </div>
+            {mode === 'admin' && <label className="block text-[11px] font-semibold text-slate-600">Statut de vérification humaine
+              <select value={refVerificationStatus} onChange={(e) => setRefVerificationStatus(e.target.value as 'unverified' | 'source_verified' | 'pedagogically_reviewed')} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs">
+                <option value="unverified">Non vérifié</option>
+                <option value="source_verified">Source officielle vérifiée</option>
+                <option value="pedagogically_reviewed">Revue pédagogique validée</option>
+              </select>
+            </label>}
             <textarea
               rows={3}
               value={refTunisia}
@@ -1096,6 +1150,14 @@ export const AdminPedagogyStudio: React.FC<AdminPedagogyStudioProps> = ({
                 <p className="text-xs text-[#1E1B3A]/75">
                   <strong>Source :</strong> {r.sourceReference}
                 </p>
+                <p className="text-xs text-[#1E1B3A]/65">
+                  {r.sourceAuthority} · applicable {r.effectiveFromSchoolYear || r.schoolYear}{r.effectiveToSchoolYear ? ` à ${r.effectiveToSchoolYear}` : ' · en vigueur'}
+                </p>
+                <p className="text-xs text-[#6256D9]">
+                  Vérification : {r.verificationStatus === 'pedagogically_reviewed' ? 'Revue pédagogique validée' : r.verificationStatus === 'source_verified' ? 'Source vérifiée' : 'Non vérifié'}
+                  {r.verifiedAt ? ` · ${new Date(r.verifiedAt).toLocaleDateString()}` : ''}
+                </p>
+                {r.sourceUrl && <a href={r.sourceUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-[#6256D9] underline">Ouvrir la source officielle</a>}
                 <p className="text-xs text-[#0E7C61]">
                   <strong>Adaptations Tunisie :</strong> {r.tunisiaAdaptationSummary}
                 </p>
