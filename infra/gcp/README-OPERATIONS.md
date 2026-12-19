@@ -95,7 +95,7 @@ The OIDC token audience must equal the worker service URL. Keep the Scheduler jo
 
 ## Verify and operate
 
-- Check Cloud Run logs for `worker_started` and `agent_task_failed`.
+- Check Cloud Run logs for `worker_started` and `agent_task_failed`.\n- Confirm the admin Command Center reports a fresh worker heartbeat (updated every minute); a reachable queue database alone does not prove the worker is online.
 - Confirm Scheduler reports successful invocations each minute.
 - Confirm `agent_tasks` receives one idempotent daily curriculum quality task, one daily coverage snapshot and a fleet-health snapshot every six hours.
 - Confirm completed tasks contain only aggregate curriculum findings, not learner data.
