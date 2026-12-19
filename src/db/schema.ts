@@ -338,7 +338,7 @@ export const parentChildren = pgTable('parent_children', {
   weeklyGoalMinutes: integer('weekly_goal_minutes').notNull().default(150),
   weeklyMinutes: integer('weekly_minutes').notNull().default(95),
   averageScore: integer('average_score').notNull().default(78),
-  tutorAllowed: boolean('tutor_allowed').notNull().default(true),
+  tutorAllowed: boolean('tutor_allowed').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
