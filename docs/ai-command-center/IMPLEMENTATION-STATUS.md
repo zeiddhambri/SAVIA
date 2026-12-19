@@ -8,7 +8,7 @@
 - 27 server-side agent profiles define team, role and strict task scope.
 - Agent execution is text-only: no shell, GitHub write access, database tools, web tools, student records or deployment tools are exposed to the model.
 - Rate limiting is applied to mission execution.
-- Approval requests and decisions are append-only audit events. A requester cannot approve their own request.
+- Approval requests and decisions are append-only audit events. A requester cannot approve their own request; decisions are serialized transactionally to prevent concurrent double-approval.
 - Overview counters and mission cards reflect persisted mission and approval events.
 - GitHub Actions quality workflow performs frozen Bun install, TypeScript check and Vite production build.
 
