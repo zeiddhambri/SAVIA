@@ -351,12 +351,10 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           cycle: context.cycle,
           subjectName: context.subjectName,
           chapterTitle: context.chapterTitle,
-          chapterSummary: context.chapterSummary,
           companionGender,
           studentFirstName,
           notUnderstood: Boolean(options?.notUnderstood),
           requestedDifficulty: difficultyTier,
-          mistakePatterns: weakTopics,
         }),
       });
 
