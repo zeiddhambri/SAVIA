@@ -6,7 +6,7 @@
 - Admin-only API to read events, create missions, execute bounded missions, request approvals and record decisions.
 - Mission drafts can be run through the server-side Gemini agent runtime; results, failures and lifecycle events are persisted in the existing PostgreSQL `audit_logs` table.
 - 27 server-side agent profiles define team, role and strict task scope.
-- Intelligence Team missions can specify grade and subject; the server injects a bounded selection of published curriculum referentials, domains and lessons from SAVIA’s existing pedagogy service.
+- Intelligence Team missions can specify grade and subject; the server injects a bounded, read-only selection of published curriculum referentials, domains and lessons from SAVIA’s existing pedagogy tables; no seed or publication write is triggered.
 - Agent execution is text-only: no shell, GitHub write access, database tools, web tools, student records or deployment tools are exposed to the model.
 - Rate limiting is applied to mission execution.
 - Approval requests and decisions are append-only audit events. A requester cannot approve their own request; decisions are serialized transactionally to prevent concurrent double-approval.
