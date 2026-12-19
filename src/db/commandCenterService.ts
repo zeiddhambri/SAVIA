@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import { auditLogs, learningDomains, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
 
