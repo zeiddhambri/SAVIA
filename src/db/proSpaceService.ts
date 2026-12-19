@@ -557,7 +557,7 @@ export async function createParentChildPro(
           studentName: inserted.childName,
           gradeCode: inserted.gradeCode,
           enrollmentStatus: 'active',
-          guardianShareApproved: shareConsent?.granted === true && shareConsent?.consentSource === 'parent_action',
+          guardianShareApproved: (shareConsent ? isExplicitParentalConsent({ granted: shareConsent.granted, consentSource: shareConsent.consentSource }) : false),
         })
         .onConflictDoNothing();
     }
@@ -691,7 +691,7 @@ export async function enrollChildInClassByInviteCode(
     )
     .limit(1);
 
-  const shareApproved = consent?.granted === true && consent?.consentSource === 'parent_action';
+  const shareApproved = (consent ? isExplicitParentalConsent({ granted: consent.granted, consentSource: consent.consentSource }) : false);
 
   await db
     .insert(classEnrollments)
@@ -1068,7 +1068,7 @@ export async function getParentProDashboard(params: {
         scope: def.scope,
         label: def.label,
         description: def.description,
-        granted: row ? row.granted && row.consentSource === 'parent_action' : def.defaultGranted,
+        granted: row ? isExplicitParentalConsent({ granted: row.granted, consentSource: row.consentSource }) : def.defaultGranted,
         consentVersion: row?.consentVersion || 'SAVIA-RGPD-TN-2026.1',
         updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : new Date().toISOString(),
       };
@@ -1267,7 +1267,7 @@ export async function enrollStudentInTeacherClass(
         ),
       )
       .limit(1);
-    guardianApproved = shareConsent?.granted === true && shareConsent?.consentSource === 'parent_action';
+    guardianApproved = (shareConsent ? isExplicitParentalConsent({ granted: shareConsent.granted, consentSource: shareConsent.consentSource }) : false);
   }
 
   const [enrollment] = await db
