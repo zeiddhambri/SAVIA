@@ -15,7 +15,7 @@
 5. Select **Lancer l’agent IA** to execute the text-only Gemini task.
 6. Review the summary, deliverable, assumptions and risks shown in the mission card.
 
-A mission can be launched once in this first implementation. A failed mission is recorded in the audit feed; retry and cancellation controls are planned for a later increment.
+A mission can be launched once in this first implementation. The backend claims it inside a PostgreSQL transaction protected by a transaction-scoped advisory lock before calling Gemini; simultaneous requests for the same mission receive HTTP 409 and cannot create duplicate model calls. A failed or abandoned `mission.started` remains blocked from automatic retry until an administrator investigates and performs a separately reviewed recovery. A failed mission is recorded in the audit feed.
 
 ## Request sensitive approval
 
@@ -42,4 +42,5 @@ Use **Validations** to record a sensitive operation requiring an independent dec
 - Missions, starts, completions and failures are stored as audit events rather than a dedicated mission table.
 - Mission history is loaded from the most recent 100 events; approval decisions search the most recent 200.
 - Mission execution is one-shot and text-only; no tool calling, agent-to-agent handoff, file patch generation or autonomous branch commits are enabled.
-- Live database/API authorization tests and the independent two-admin approval test must be completed in the target environment before merging.
+- PostgreSQL-backed mission-claim concurrency and self-service role/consent policy regression tests run in CI. Live Firebase/API authorization tests and the independent two-admin approval test must still be completed in the target environment before merging.
+- Parent and teacher role assignment is not self-service: it must be granted through a trusted administrative workflow. Self-service profile updates cannot change account roles or assert parental consent.
