@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
-import { auditLogs, commandCenterJobs, learningDomains, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
+import { auditLogs, commandCenterJobs, commandCenterWorkers, learningDomains, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
 
 export type CommandCenterEvent = {
   id: number;
@@ -430,4 +430,55 @@ export async function getCommandCenterJob(jobId: string): Promise<CommandCenterJ
     .where(eq(commandCenterJobs.id, jobId))
     .limit(1);
   return job ?? null;
+}
+
+
+export async function heartbeatCommandCenterWorker(workerId: string, version = 'unknown') {
+  const now = new Date();
+  await db
+    .insert(commandCenterWorkers)
+    .values({
+      workerId: workerId.slice(0, 120),
+      status: 'active',
+      version: version.slice(0, 40),
+      lastSeenAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: commandCenterWorkers.workerId,
+      set: {
+        status: 'active',
+        version: version.slice(0, 40),
+        lastSeenAt: now,
+        updatedAt: now,
+      },
+    });
+}
+
+export async function markCommandCenterWorkerStopped(workerId: string) {
+  const now = new Date();
+  await db
+    .update(commandCenterWorkers)
+    .set({ status: 'stopped', lastSeenAt: now, updatedAt: now })
+    .where(eq(commandCenterWorkers.workerId, workerId));
+}
+
+export async function getCommandCenterWorkerStatus(staleAfterSeconds = 90) {
+  const workers = await db
+    .select()
+    .from(commandCenterWorkers)
+    .orderBy(desc(commandCenterWorkers.lastSeenAt))
+    .limit(20);
+  const cutoff = new Date(Date.now() - Math.max(30, staleAfterSeconds) * 1000);
+  const activeWorkers = workers.filter((worker) => worker.status === 'active' && worker.lastSeenAt >= cutoff);
+  return {
+    online: activeWorkers.length > 0,
+    activeCount: activeWorkers.length,
+    workers: workers.map((worker) => ({
+      workerId: worker.workerId,
+      status: worker.status === 'active' && worker.lastSeenAt >= cutoff ? 'active' : 'offline',
+      version: worker.version,
+      lastSeenAt: worker.lastSeenAt,
+    })),
+  };
 }
