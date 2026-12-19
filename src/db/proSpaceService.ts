@@ -608,6 +608,15 @@ export async function linkStudentAccountToChildByFamilyCode(
       throw new Error('Ce compte élève est déjà rattaché à une autre famille.');
     }
 
+    const [existingStudentLink] = await tx
+      .select({ id: parentChildren.id })
+      .from(parentChildren)
+      .where(eq(parentChildren.linkedStudentUserId, studentUserId))
+      .limit(1);
+    if (existingStudentLink && existingStudentLink.id !== child.id) {
+      throw new Error('Ce compte élève est déjà rattaché à un autre dossier familial.');
+    }
+
     if (!child.linkedStudentUserId) {
       const [claimed] = await tx
         .update(parentChildren)
