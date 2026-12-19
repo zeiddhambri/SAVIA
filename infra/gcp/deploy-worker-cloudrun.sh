@@ -32,6 +32,10 @@ deploy_cmd=(
   --set-secrets "SQL_PASSWORD=$SQL_PASSWORD_SECRET:latest,GEMINI_API_KEY=$GEMINI_API_KEY_SECRET:latest"
 )
 
+if [[ -n "${VPC_CONNECTOR:-}" ]]; then
+  deploy_cmd+=(--vpc-connector "$VPC_CONNECTOR" --vpc-egress private-ranges-only)
+fi
+
 print_command() {
   printf '$'
   printf ' %q' "$@"
