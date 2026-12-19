@@ -80,7 +80,8 @@ The background fleet should evolve into specialist teams with explicit scopes an
 | Agent | Mission | Autonomy |
 |---|---|---|
 | PEDAGO_QUALITY | Quality and age-fit review of published lessons | Findings only |
-| CURRICULUM_DATA | Coverage and version-drift monitoring | Aggregate snapshots |\n| OFFICIAL_SOURCE_WATCH | Watch allowlisted Ministry/Eduscol sources for changes to programmes and homologation guidance | Change alerts; human verification required |
+| CURRICULUM_DATA | Coverage and version-drift monitoring | Aggregate snapshots |
+| OFFICIAL_SOURCE_WATCH | Watch allowlisted Ministry/Eduscol sources for changes to programmes and homologation guidance | Change alerts; human verification required |
 | MATHS / FRENCH / ARABIC / ENGLISH / SCIENCE | Subject-specific content QA | Draft recommendations |
 | ASSESSMENT | Exercise validity, distractors and rubric consistency | Draft recommendations |
 | ACCESSIBILITY | Readability, inclusive design and accessibility review | Findings only |
