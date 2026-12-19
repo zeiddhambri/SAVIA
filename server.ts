@@ -98,7 +98,7 @@ import {
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { getSelfProfileMutationError } from './src/lib/profileMutationPolicy.ts';
-import { cancelCommandCenterJob, claimCommandCenterMission, decideCommandCenterApproval, enqueueCommandCenterJob, getCommandCenterJob, getCommandCenterJobByMission, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { cancelCommandCenterJob, claimCommandCenterMission, decideCommandCenterApproval, enqueueCommandCenterJob, getCommandCenterJob, getCommandCenterJobByMission, getCommandCenterWorkerStatus, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -2499,6 +2499,18 @@ app.post('/api/admin/command-center/missions/:id/queue', requireAuth, async (req
     }
     console.error('Command Center enqueue error:', error);
     res.status(500).json({ error: 'Impossible de placer la mission dans la file durable.' });
+  }
+});
+
+app.get('/api/admin/command-center/worker-status', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+    if (!adminUser) return;
+    const status = await getCommandCenterWorkerStatus(90);
+    res.json(status);
+  } catch (error: unknown) {
+    console.error('Command Center worker status error:', error);
+    res.status(503).json({ online: false, activeCount: 0, workers: [], error: 'État du worker indisponible.' });
   }
 });
 
