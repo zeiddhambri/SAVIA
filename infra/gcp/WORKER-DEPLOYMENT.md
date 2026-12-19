@@ -56,6 +56,36 @@ Create a dedicated service account, for example `savia-worker-runtime@$PROJECT_I
 
 Do not reuse the web app's default service account. Do not grant project Editor or Owner.
 
+## Database least privilege
+
+Use a dedicated PostgreSQL role for the worker rather than the web application's database user. After the role is created and its password is stored in Secret Manager, grant only the worker's required access (adjust sequence names if the schema uses different names):
+
+```sql
+GRANT CONNECT ON DATABASE savia_staging TO savia_worker;
+GRANT USAGE ON SCHEMA public TO savia_worker;
+
+GRANT SELECT, INSERT, UPDATE ON TABLE
+  public.command_center_jobs,
+  public.audit_logs
+TO savia_worker;
+
+GRANT INSERT, UPDATE ON TABLE public.command_center_workers TO savia_worker;
+GRANT INSERT ON TABLE public.ai_usage_logs TO savia_worker;
+
+GRANT SELECT ON TABLE
+  public.pedagogical_referentials,
+  public.learning_domains,
+  public.pedagogical_lessons
+TO savia_worker;
+
+GRANT USAGE, SELECT ON SEQUENCE
+  public.audit_logs_id_seq,
+  public.ai_usage_logs_id_seq
+TO savia_worker;
+```
+
+Do not grant the worker access to student profiles, parent/child records, private messages, assessments or raw learner activity. The worker only receives a validated mission payload and published curriculum context.
+
 ## Staging deployment
 
 Replace the instance connection name and non-secret database identifiers with the actual staging values:
