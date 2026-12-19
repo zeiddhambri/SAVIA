@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   integer,
@@ -340,7 +340,14 @@ export const parentChildren = pgTable('parent_children', {
   averageScore: integer('average_score').notNull().default(78),
   tutorAllowed: boolean('tutor_allowed').notNull().default(false),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (table) => ({
+  familyLinkCodeUnique: uniqueIndex('parent_children_family_link_code_unique')
+    .on(table.familyLinkCode)
+    .where(sql`${table.familyLinkCode} <> ''`),
+  linkedStudentUserIdUnique: uniqueIndex('parent_children_linked_student_user_id_unique')
+    .on(table.linkedStudentUserId)
+    .where(sql`${table.linkedStudentUserId} IS NOT NULL`),
+}));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
   studentProfile: one(studentProfiles, {
