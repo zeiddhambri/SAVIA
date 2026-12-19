@@ -98,7 +98,7 @@ import {
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { getSelfProfileMutationError } from './src/lib/profileMutationPolicy.ts';
-import { cancelCommandCenterJob, claimCommandCenterMission, decideCommandCenterApproval, enqueueCommandCenterJob, getCommandCenterJob, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { cancelCommandCenterJob, claimCommandCenterMission, decideCommandCenterApproval, enqueueCommandCenterJob, getCommandCenterJob, getCommandCenterJobByMission, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
@@ -2436,6 +2436,21 @@ app.post('/api/admin/command-center/missions/:id/queue', requireAuth, async (req
     }
     if (detectMinorSafetyIssue(details.title + ' ' + details.description)) {
       res.status(400).json({ error: 'Ne saisis aucune donnée personnelle ou information privée d’élève dans une mission.' });
+      return;
+    }
+
+    const existingJob = await getCommandCenterJobByMission(req.params.id);
+    if (existingJob) {
+      res.status(200).json({ job: existingJob, created: false, workerExecution: true });
+      return;
+    }
+
+    const alreadyStarted = events.some((event) =>
+      event.targetId === req.params.id &&
+      ['mission.started', 'mission.completed', 'mission.failed'].includes(event.action),
+    );
+    if (alreadyStarted) {
+      res.status(409).json({ error: 'Cette mission a déjà été exécutée en mode synchrone.' });
       return;
     }
 
