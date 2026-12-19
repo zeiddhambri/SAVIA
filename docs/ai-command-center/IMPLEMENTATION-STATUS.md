@@ -29,9 +29,9 @@
 - Build Team has no access to student records.
 - Production deployment and main-branch merge remain outside this increment.
 
-## Validation
+## Operator documentation\n\n- `docs/ai-command-center/OPERATIONS.md` explains Command Center access, mission execution, approvals, configuration and limitations.\n\n## Validation
 
 - GitHub Actions quality gate passed on commit `627112d2334db9b18d59774d3a3f728ccbe5d4a8` (Bun install, TypeScript check and Vite build).
-- GitHub Actions run #23 passed on the latest application-code commit `26d392409a2663d701945472c81c00a280ad9467`: frozen Bun install, TypeScript check and Vite production build all succeeded. The latest subsequent commit updates architecture documentation only.
+- GitHub Actions run #29 passed on application commit `17ca38a3b33a13351dbf4bbe6348b34f67626518`: frozen Bun install, TypeScript check and Vite production build all succeeded. A later documentation-only commit adds the operator guide.
 - Live database/API tests and two-admin approval tests remain to be performed.
 - No changes have been deployed to production.
