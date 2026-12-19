@@ -17,7 +17,7 @@ const app = express();
 app.use(express.json({ limit: '64kb' }));
 
 const PORT = Number(process.env['PORT'] || 8080);
-const WORKER_ID = process.env['K_SERVICE'] || `savia-worker-${randomUUID()}`;
+const WORKER_ID = `${process.env['K_SERVICE'] || 'savia-worker'}-${randomUUID()}`;
 const BATCH_SIZE = Math.min(Math.max(Number(process.env['WORKER_BATCH_SIZE'] || 3), 1), 5);
 const MODEL_NAME = process.env['SAVIA_AGENT_MODEL'] || 'gemini-4-hydrogen';
 
