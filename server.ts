@@ -2401,7 +2401,7 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
       const result = profile.id === 'commander'
         ? await runCommandCenterTeam(ai, details.team as 'BUILD' | 'INTELLIGENCE', missionInput)
         : await runCommandCenterAgent(ai, profile, missionInput);
-      await logAiUsage({ userId: adminUser.id, endpoint: 'command_center', modelName: 'gemini-4-hydrogen', inputLengthChars: details.title.length + details.description.length, outputLengthChars: result.summary.length + result.deliverable.length + result.assumptions.join(' ').length + result.risks.join(' ').length + result.nextActions.join(' ').length });
+      await logAiUsage({ userId: adminUser.id, endpoint: 'command_center', modelName: 'gemini-4-hydrogen', inputLengthChars: result.usage?.inputChars ?? details.title.length + details.description.length, outputLengthChars: result.usage?.outputChars ?? result.summary.length + result.deliverable.length + result.assumptions.join(' ').length + result.risks.join(' ').length + result.nextActions.join(' ').length });
       if (detectMinorSafetyIssue([result.summary, result.deliverable, ...result.assumptions, ...result.risks, ...result.nextActions].join(' '))) throw new Error('Agent output failed the minor-safety data check.');
       const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.completed', targetId: req.params.id, details: { agentId: profile.id, result, executionMode: 'text-only', toolsEnabled: false } });
       res.json({ result, event, executionMode: 'text-only' });
