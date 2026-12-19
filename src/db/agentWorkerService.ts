@@ -1,0 +1,133 @@
+import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
+import { db } from './index.ts';
+import { agentTasks, pedagogicalLessons } from './schema.ts';
+
+export type AgentTask = typeof agentTasks.$inferSelect;
+
+export async function enqueueScheduledAgentTasks(now = new Date()): Promise<number> {
+  const day = now.toISOString().slice(0, 10);
+  const tasks = [
+    {
+      dedupeKey: `curriculum-quality:${day}`,
+      taskType: 'curriculum_quality_scan',
+      payloadJson: { scope: 'published_lessons', sampleLimit: 30 },
+    },
+    {
+      dedupeKey: `curriculum-coverage:${day}`,
+      taskType: 'curriculum_coverage_snapshot',
+      payloadJson: { scope: 'published_lessons' },
+    },
+  ];
+  let inserted = 0;
+  for (const task of tasks) {
+    const rows = await db.insert(agentTasks).values(task).onConflictDoNothing({
+      target: agentTasks.dedupeKey,
+    }).returning({ id: agentTasks.id });
+    inserted += rows.length;
+  }
+  return inserted;
+}
+
+export async function claimNextAgentTask(workerId: string, leaseMs = 10 * 60 * 1000): Promise<AgentTask | null> {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const eligible = or(
+      and(eq(agentTasks.status, 'pending'), lte(agentTasks.availableAt, now)),
+      and(eq(agentTasks.status, 'processing'), lte(agentTasks.leaseExpiresAt, now)),
+    );
+    const [candidate] = await tx.select().from(agentTasks)
+      .where(and(eligible, sql`${agentTasks.attempts} < ${agentTasks.maxAttempts}`))
+      .orderBy(asc(agentTasks.availableAt), asc(agentTasks.id))
+      .limit(1)
+      .for('update', { skipLocked: true });
+    if (!candidate) return null;
+
+    const [claimed] = await tx.update(agentTasks).set({
+      status: 'processing',
+      attempts: candidate.attempts + 1,
+      lockedBy: workerId,
+      leaseExpiresAt: new Date(now.getTime() + leaseMs),
+      updatedAt: now,
+      lastError: null,
+    }).where(eq(agentTasks.id, candidate.id)).returning();
+    return claimed ?? null;
+  });
+}
+
+export async function completeAgentTask(taskId: number, workerId: string, result: Record<string, unknown>): Promise<void> {
+  await db.update(agentTasks).set({
+    status: 'completed',
+    resultJson: result,
+    lockedBy: null,
+    leaseExpiresAt: null,
+    updatedAt: new Date(),
+  }).where(and(
+    eq(agentTasks.id, taskId),
+    eq(agentTasks.status, 'processing'),
+    eq(agentTasks.lockedBy, workerId),
+  ));
+}
+
+export async function failAgentTask(task: AgentTask, workerId: string, error: unknown): Promise<void> {
+  const terminal = task.attempts >= task.maxAttempts;
+  const delayMs = Math.min(60 * 60 * 1000, 30_000 * (2 ** Math.max(0, task.attempts - 1)));
+  const message = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+  await db.update(agentTasks).set({
+    status: terminal ? 'failed' : 'pending',
+    availableAt: new Date(Date.now() + delayMs),
+    lastError: message,
+    lockedBy: null,
+    leaseExpiresAt: null,
+    updatedAt: new Date(),
+  }).where(and(
+    eq(agentTasks.id, task.id),
+    eq(agentTasks.status, 'processing'),
+    eq(agentTasks.lockedBy, workerId),
+  ));
+}
+
+export async function getPublishedCurriculumSample(limit = 30) {
+  return db.select({
+    gradeCode: pedagogicalLessons.gradeCode,
+    subjectCode: pedagogicalLessons.subjectCode,
+    subjectLabel: pedagogicalLessons.subjectLabel,
+    domainTitle: pedagogicalLessons.domainTitle,
+    chapterTitle: pedagogicalLessons.chapterTitle,
+    lessonTitle: pedagogicalLessons.lessonTitle,
+    objective: pedagogicalLessons.objective,
+    competencies: pedagogicalLessons.competenciesJson,
+    prerequisites: pedagogicalLessons.prerequisitesJson,
+    levelExplanation: pedagogicalLessons.levelExplanation,
+    tunisiaAdaptationNote: pedagogicalLessons.tunisiaAdaptationNote,
+  }).from(pedagogicalLessons)
+    .where(eq(pedagogicalLessons.publicationStatus, 'published'))
+    .orderBy(asc(pedagogicalLessons.gradeCode), asc(pedagogicalLessons.subjectCode), asc(pedagogicalLessons.id))
+    .limit(Math.min(Math.max(limit, 1), 40));
+}
+
+export async function getCurriculumCoverageSnapshot() {
+  const rows = await db.select({
+    gradeCode: pedagogicalLessons.gradeCode,
+    subjectCode: pedagogicalLessons.subjectCode,
+    lessonCount: sql<number>`count(*)::int`,
+  }).from(pedagogicalLessons)
+    .where(eq(pedagogicalLessons.publicationStatus, 'published'))
+    .groupBy(pedagogicalLessons.gradeCode, pedagogicalLessons.subjectCode)
+    .orderBy(asc(pedagogicalLessons.gradeCode), asc(pedagogicalLessons.subjectCode));
+  return {
+    generatedAt: new Date().toISOString(),
+    publishedLessonCount: rows.reduce((sum, row) => sum + row.lessonCount, 0),
+    gradeSubjectCoverage: rows,
+  };
+}
+
+export async function getAgentTaskQueueSnapshot() {
+  const rows = await db.select({
+    status: agentTasks.status,
+    count: sql<number>`count(*)::int`,
+  }).from(agentTasks).groupBy(agentTasks.status);
+  return {
+    generatedAt: new Date().toISOString(),
+    counts: Object.fromEntries(rows.map((row) => [row.status, row.count])),
+  };
+}
