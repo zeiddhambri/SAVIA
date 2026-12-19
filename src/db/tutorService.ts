@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   assessments,
@@ -695,16 +695,9 @@ function normalizeAnswerCompare(value: string): string {
 }
 
 export async function checkTutorExerciseAnswer(params: {
-  userId?: number;
-  gradeCode: string;
-  subjectName: string;
-  chapterTitle: string;
-  competencyCode: string;
-  competencyTitle: string;
+  userId: number;
   prompt: string;
-  expectedAnswer: string;
   studentAnswer: string;
-  explanation: string;
 }): Promise<{
   isCorrect: boolean;
   newDifficultyTier: AdaptiveDifficultyTier;
@@ -712,79 +705,124 @@ export async function checkTutorExerciseAnswer(params: {
   feedback: string;
   encouragement: string;
 }> {
-  const isCorrect =
-    normalizeAnswerCompare(params.studentAnswer) === normalizeAnswerCompare(params.expectedAnswer);
-
-  let newTier: AdaptiveDifficultyTier = 'debutant';
-  let tierChanged: 'up' | 'down' | 'same' = 'same';
-
-  if (params.userId) {
-    const profile = await getOrCreateAdaptiveProfile(params.userId);
-    const currentTier = (profile.difficultyTier as AdaptiveDifficultyTier) || 'debutant';
-    newTier = currentTier;
-
-    let nextSuccesses = profile.consecutiveSuccesses;
-    let nextFailures = profile.consecutiveFailures;
-    const recurring = [...(profile.recurringTopicsJson || [])];
-
-    if (isCorrect) {
-      nextSuccesses += 1;
-      nextFailures = 0;
-      if (nextSuccesses >= 2 && currentTier !== 'avance') {
-        newTier = stepUpDifficulty(currentTier);
-        nextSuccesses = 0;
-        tierChanged = 'up';
-      }
-    } else {
-      nextFailures += 1;
-      nextSuccesses = 0;
-      if (params.competencyTitle && !recurring.includes(params.competencyTitle)) {
-        recurring.unshift(params.competencyTitle);
-      }
-      if (nextFailures >= 2 && currentTier !== 'debutant') {
-        newTier = stepDownDifficulty(currentTier);
-        nextFailures = 0;
-        tierChanged = 'down';
-      }
-    }
-
-    await db
-      .update(tutorAdaptiveProfiles)
-      .set({
-        difficultyTier: newTier,
-        consecutiveSuccesses: nextSuccesses,
-        consecutiveFailures: nextFailures,
-        recurringTopicsJson: recurring.slice(0, 6),
-        parentRecommendation:
-          tierChanged === 'down'
-            ? `Accompagner en douceur sur « ${params.competencyTitle} » avec des exercices guidés.`
-            : tierChanged === 'up'
-              ? `Belle maîtrise confirmée ! Passage au niveau ${difficultyLabelFr(newTier)} en ${params.subjectName}.`
-              : profile.parentRecommendation,
-        updatedAt: new Date(),
-      })
-      .where(eq(tutorAdaptiveProfiles.userId, params.userId));
-
-    await recordPedagogicalAttempt(params.userId, {
-      gradeCode: params.gradeCode,
-      subjectCode: params.subjectName.toLowerCase().includes('math')
-        ? 'maths'
-        : params.subjectName.toLowerCase().includes('monde')
-          ? 'qlm'
-          : 'francais',
-      domainCode: 'tuteur-ia',
-      chapterSlug: `tutor-${params.gradeCode.toLowerCase()}`,
-      competencyCode: params.competencyCode || `${params.gradeCode}-IA`,
-      competencyTitle: params.competencyTitle || params.chapterTitle,
-      isCorrect,
-      mistakeNote: isCorrect ? '' : `Réponse donnée : ${params.studentAnswer.slice(0, 60)}`,
-      xpEarned: isCorrect ? 15 : 5,
-    });
+  const answer = params.studentAnswer.trim().slice(0, 200);
+  if (!answer || !params.prompt) {
+    throw new Error('Réponse ou exercice invalide.');
   }
 
+  // The answer key and pedagogical metadata must come from the last server-
+  // persisted assistant exercise, never from client-supplied request fields.
+  const [sourceMessage] = await db
+    .select()
+    .from(tutorMessages)
+    .where(and(
+      eq(tutorMessages.userId, params.userId),
+      eq(tutorMessages.role, 'assistant'),
+    ))
+    .orderBy(desc(tutorMessages.createdAt), desc(tutorMessages.id))
+    .limit(1);
+
+  const source = sourceMessage?.structuredJson as TutorStructuredResponse | null | undefined;
+  const exercise = source?.interactiveExercise;
+  if (
+    !sourceMessage ||
+    !exercise?.hasExercise ||
+    exercise.prompt !== params.prompt ||
+    typeof exercise.correctAnswer !== 'string' ||
+    !exercise.correctAnswer
+  ) {
+    throw new Error('Cet exercice est expiré ou ne correspond pas à la dernière séance.');
+  }
+
+  const [claimed] = await db
+    .update(tutorMessages)
+    .set({ isCorrectAttempt: normalizeAnswerCompare(answer) === normalizeAnswerCompare(exercise.correctAnswer) })
+    .where(and(
+      eq(tutorMessages.id, sourceMessage.id),
+      isNull(tutorMessages.isCorrectAttempt),
+    ))
+    .returning({ id: tutorMessages.id });
+
+  if (!claimed) {
+    throw new Error('Cet exercice a déjà été vérifié. Lance un nouvel exercice pour continuer.');
+  }
+
+  const expectedAnswer = exercise.correctAnswer;
+  const explanation = exercise.explanation || source.explanation || '';
+  const competencyTitle =
+    exercise.competencyTitle || source.conceptIdentified || sourceMessage.chapterTitle;
+  const competencyCode = exercise.competencyCode || `${sourceMessage.gradeCode}-IA`;
+  const gradeCode = sourceMessage.gradeCode;
+  const subjectName = sourceMessage.subjectName;
+  const chapterTitle = sourceMessage.chapterTitle;
+  const isCorrect =
+    normalizeAnswerCompare(answer) === normalizeAnswerCompare(expectedAnswer);
+
+  const profile = await getOrCreateAdaptiveProfile(params.userId);
+  const currentTier = (profile.difficultyTier as AdaptiveDifficultyTier) || 'debutant';
+  let newTier = currentTier;
+  let tierChanged: 'up' | 'down' | 'same' = 'same';
+  let nextSuccesses = profile.consecutiveSuccesses;
+  let nextFailures = profile.consecutiveFailures;
+  const recurring = [...(profile.recurringTopicsJson || [])];
+
+  if (isCorrect) {
+    nextSuccesses += 1;
+    nextFailures = 0;
+    if (nextSuccesses >= 2 && currentTier !== 'avance') {
+      newTier = stepUpDifficulty(currentTier);
+      nextSuccesses = 0;
+      tierChanged = 'up';
+    }
+  } else {
+    nextFailures += 1;
+    nextSuccesses = 0;
+    if (competencyTitle && !recurring.includes(competencyTitle)) {
+      recurring.unshift(competencyTitle);
+    }
+    if (nextFailures >= 2 && currentTier !== 'debutant') {
+      newTier = stepDownDifficulty(currentTier);
+      nextFailures = 0;
+      tierChanged = 'down';
+    }
+  }
+
+  await db
+    .update(tutorAdaptiveProfiles)
+    .set({
+      difficultyTier: newTier,
+      consecutiveSuccesses: nextSuccesses,
+      consecutiveFailures: nextFailures,
+      recurringTopicsJson: recurring.slice(0, 6),
+      parentRecommendation:
+        tierChanged === 'down'
+          ? `Accompagner en douceur sur « ${competencyTitle} » avec des exercices guidés.`
+          : tierChanged === 'up'
+            ? `Belle maîtrise confirmée ! Passage au niveau ${difficultyLabelFr(newTier)} en ${subjectName}.`
+            : profile.parentRecommendation,
+      updatedAt: new Date(),
+    })
+    .where(eq(tutorAdaptiveProfiles.userId, params.userId));
+
+  await recordPedagogicalAttempt(params.userId, {
+    gradeCode,
+    subjectCode: subjectName.toLowerCase().includes('math')
+      ? 'maths'
+      : subjectName.toLowerCase().includes('monde')
+        ? 'qlm'
+        : 'francais',
+    domainCode: 'tuteur-ia',
+    chapterSlug: `tutor-${gradeCode.toLowerCase()}`,
+    competencyCode,
+    competencyTitle,
+    isCorrect,
+    mistakeNote: isCorrect ? '' : `Réponse donnée : ${answer.slice(0, 60)}`,
+    xpEarned: isCorrect ? 15 : 5,
+  });
+
   const feedback = isCorrect
-    ? params.explanation || `Exact ! La bonne réponse est bien « ${params.expectedAnswer} ».`
-    : `Pas tout à fait : tu as répondu « ${params.studentAnswer} », et la réponse attendue était « ${params.expectedAnswer} ». ${params.explanation || 'Clique sur « Je comprends mes erreurs » pour qu’on regarde chaque étape ensemble.'}`;
+    ? explanation || `Exact ! La bonne réponse est bien « ${expectedAnswer} ».`
+    : `Pas tout à fait : tu as répondu « ${answer} », et la réponse attendue était « ${expectedAnswer} ». ${explanation || 'Clique sur « Je comprends mes erreurs » pour qu’on regarde chaque étape ensemble.'}`;
 
   const encouragement = isCorrect
     ? tierChanged === 'up'
