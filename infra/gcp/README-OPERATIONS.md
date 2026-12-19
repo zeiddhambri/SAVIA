@@ -26,7 +26,7 @@ This runbook provisions the private worker infrastructure. All scripts default t
 
 ## One-time database migration
 
-Apply `migrations/001_agent_tasks.sql`, `migrations/002_agent_worker_least_privilege.sql`, `migrations/003_curriculum_provenance.sql` and `migrations/004_fail_closed_consent_provenance.sql` to the target database using the approved Cloud SQL connection path and a database administrator identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
+Apply `migrations/001_agent_tasks.sql`, `migrations/002_agent_worker_least_privilege.sql`, `migrations/003_curriculum_provenance.sql` and `migrations/004_fail_closed_consent_provenance.sql` and `migrations/005_unique_family_link_constraints.sql` to the target database using the approved Cloud SQL connection path and a database administrator identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
 
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
@@ -49,6 +49,12 @@ Apply the fail-closed consent provenance migration. Legacy consent rows are mark
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/004_fail_closed_consent_provenance.sql
+```
+
+Apply the family-link uniqueness migration. It deliberately aborts if duplicate historical family codes or student links are found; reconcile those records before retrying:
+```bash
+psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
+  -v ON_ERROR_STOP=1 -f infra/gcp/migrations/005_unique_family_link_constraints.sql
 ```
 
 Grant the existing SAVIA API database role read-only access to the queue so the admin Command Center can display worker status:
