@@ -4,6 +4,10 @@
 
 Turn the on-demand Command Center into a durable, continuously scheduled agent service while keeping production changes, learner data and official curriculum publication under human control.
 
+## Worker boundary
+
+This document describes only the curriculum-review agent worker (`worker.ts`, `agent_tasks`, and the dedicated `savia_agent_worker` database role). SAVIA also has a separate Command Center mission worker that executes administrator-approved missions from `command_center_jobs` and reports liveness through `command_center_workers`. That service has its own deployment guide (`infra/gcp/WORKER-DEPLOYMENT.md`), migrations 006–007, runtime identity and database role. Do not share service accounts, secrets, database roles or deployment commands between the two workers.
+
 ## Runtime topology
 
 ```
@@ -68,7 +72,7 @@ Official alignment claims must be backed by a referenced source, curriculum vers
 
 ## Deploy sequence
 
-1. Run the SQL migration `infra/gcp/migrations/001_agent_tasks.sql` against the intended Cloud SQL database using an authorized database operator.
+1. Apply curriculum-worker migrations `001_agent_tasks.sql` through `005_unique_family_link_constraints.sql` in numeric order against the intended Cloud SQL database using an authorized database operator. Apply Command Center worker migrations `006_command_center_durable_jobs.sql` and `007_command_center_worker_heartbeats.sql` only for that separate service, following `infra/gcp/WORKER-DEPLOYMENT.md`.
 2. Create the Gemini API key and database password secrets in Secret Manager. Never put secret values in GitHub or shell history.
 3. Grant the worker runtime service account Secret Manager access to only those named secrets and the required database connectivity.
 4. Set the project, region, artifact image, service account and database connection variables; run `DRY_RUN=1 bash infra/gcp/deploy-worker-cloudrun.sh`.
