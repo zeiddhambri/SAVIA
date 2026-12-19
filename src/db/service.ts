@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
@@ -586,7 +587,7 @@ export async function createTeacherClass(
   payload: { name: string; gradeCode: string },
 ) {
   try {
-    const inviteCode = `SAVIA-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    const inviteCode = `SAVIA-${randomBytes(5).toString('hex').toUpperCase()}`;
     const [inserted] = await db
       .insert(classes)
       .values({
