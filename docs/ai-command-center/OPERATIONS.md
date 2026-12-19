@@ -9,7 +9,7 @@
 ## Create and run a mission
 
 1. Open **Missions**.
-2. Enter a concise title and a bounded task description. Do not include student names, contact details, grades tied to identifiable students, private conversations, credentials or secrets.
+2. Enter a concise title and a bounded task description. Do not include student names, contact details, grades tied to identifiable students, private conversations, credentials or secrets. The server rejects common personal-data patterns in mission input and screens generated output, but this is a safety layer—not permission to submit personal data.
 3. Select the specialist whose scope matches the task.
 4. Save the mission as a draft.
 5. Select **Lancer l’agent IA** to execute the text-only Gemini task.
