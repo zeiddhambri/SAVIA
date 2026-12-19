@@ -14,7 +14,7 @@ Status: preparation only. No production secret, Cloud Run setting, database obje
 
 The current 27-agent registry is a set of specialist profiles executed on demand by an authenticated administrator. It is not a continuously running agent fleet. The worker implementation and infrastructure scripts are present on the feature branch, but no production worker, Scheduler job or recurring agent execution has been deployed or verified.
 
-Do not create Cloud Tasks schedules or deploy a worker until a separately reviewed worker implementation exists, including idempotent task handling, bounded retries, dead-letter handling, lease expiry, per-tenant quotas, cancellation, alerting and cost controls.
+Do not activate Cloud Scheduler or deploy the worker until PR #13 has been reviewed, all three SQL migrations are applied in staging, least-privilege IAM is verified, Gemini smoke tests pass, budgets/alerts are configured and the admin heartbeat confirms stable operation. The queue implementation already includes idempotent task handling, bounded retries, lease expiry and terminal failure states; tenant-specific jobs are deliberately not enabled.
 
 ## Production activation gates
 
