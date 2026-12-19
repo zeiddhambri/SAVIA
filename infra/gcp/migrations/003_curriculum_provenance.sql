@@ -15,9 +15,9 @@ BEGIN
     SELECT 1 FROM pg_constraint
     WHERE conname = 'pedagogical_referentials_verification_status_check'
   ) THEN
-    ALTER TABLE public.pedagogical_referentials
+    EXECUTE 'ALTER TABLE public.pedagogical_referentials
       ADD CONSTRAINT pedagogical_referentials_verification_status_check
-      CHECK (verification_status IN ('unverified', 'source_verified', 'pedagogically_reviewed'));
+      CHECK (verification_status IN (''unverified'', ''source_verified'', ''pedagogically_reviewed''))';
   END IF;
 END
 $$;
