@@ -1,7 +1,7 @@
+import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { sql } from 'drizzle-orm';
-import * as dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { db } from '../db/index.ts';
 import { detectMinorSafetyIssue } from '../db/tutorService.ts';
@@ -19,8 +19,6 @@ import {
   runCommandCenterAgent,
   runCommandCenterTeam,
 } from '../ai/command-center/agentRuntime.ts';
-
-dotenv.config();
 
 const apiKey = process.env.GEMINI_API_KEY;
 if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
