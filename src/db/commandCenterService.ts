@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { and, asc, desc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
-import { auditLogs, learningDomains, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
+import { auditLogs, commandCenterJobs, learningDomains, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
 
 export type CommandCenterEvent = {
   id: number;
@@ -154,4 +155,214 @@ export async function getPublishedCurriculumContext(gradeCode: string, subjectCo
     .limit(8);
 
   return { referentials, domains, publishedLessons: lessons };
+}
+
+
+export type CommandCenterJob = typeof commandCenterJobs.$inferSelect;
+
+export async function enqueueCommandCenterJob(input: {
+  missionId: string;
+  idempotencyKey: string;
+  requestedByUserId: number;
+  team: 'BUILD' | 'INTELLIGENCE';
+  agentId: string;
+  title: string;
+  description: string;
+  gradeCode: string;
+  subjectCode: string;
+  maxAttempts?: number;
+}): Promise<{ job: CommandCenterJob; created: boolean }> {
+  const [created] = await db
+    .insert(commandCenterJobs)
+    .values({
+      id: randomUUID(),
+      missionId: input.missionId,
+      idempotencyKey: input.idempotencyKey,
+      requestedByUserId: input.requestedByUserId,
+      team: input.team,
+      agentId: input.agentId,
+      title: input.title.slice(0, 160),
+      description: input.description.slice(0, 2000),
+      gradeCode: input.gradeCode,
+      subjectCode: input.subjectCode,
+      maxAttempts: Math.min(Math.max(input.maxAttempts ?? 3, 1), 10),
+    })
+    .onConflictDoNothing()
+    .returning();
+
+  if (created) return { job: created, created: true };
+
+  const [existing] = await db
+    .select()
+    .from(commandCenterJobs)
+    .where(or(
+      eq(commandCenterJobs.idempotencyKey, input.idempotencyKey),
+      eq(commandCenterJobs.missionId, input.missionId),
+    ))
+    .limit(1);
+
+  if (!existing) throw new Error('Unable to resolve idempotent Command Center job enqueue.');
+  return { job: existing, created: false };
+}
+
+/**
+ * Claims one queued or lease-expired job. SKIP LOCKED permits multiple worker
+ * replicas without double-claiming; the lease token fences stale workers.
+ */
+export async function claimNextCommandCenterJob(
+  workerId: string,
+  leaseSeconds = 90,
+): Promise<CommandCenterJob | null> {
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    await tx
+      .update(commandCenterJobs)
+      .set({
+        status: 'dead_letter',
+        lastError: 'Worker lease expired after the final permitted attempt.',
+        leaseToken: null,
+        leasedBy: null,
+        leaseExpiresAt: null,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(commandCenterJobs.status, 'running'),
+        lt(commandCenterJobs.leaseExpiresAt, now),
+        sql`${commandCenterJobs.attempts} >= ${commandCenterJobs.maxAttempts}`,
+      ));
+
+    const [candidate] = await tx
+      .select()
+      .from(commandCenterJobs)
+      .where(and(
+        lte(commandCenterJobs.availableAt, now),
+        lt(commandCenterJobs.attempts, commandCenterJobs.maxAttempts),
+        or(
+          eq(commandCenterJobs.status, 'queued'),
+          and(
+            eq(commandCenterJobs.status, 'running'),
+            lt(commandCenterJobs.leaseExpiresAt, now),
+          ),
+        ),
+      ))
+      .orderBy(asc(commandCenterJobs.availableAt), asc(commandCenterJobs.createdAt))
+      .limit(1)
+      .for('update', { skipLocked: true });
+
+    if (!candidate) return null;
+
+    const leaseToken = randomUUID();
+    const [claimed] = await tx
+      .update(commandCenterJobs)
+      .set({
+        status: 'running',
+        attempts: candidate.attempts + 1,
+        leaseToken,
+        leasedBy: workerId.slice(0, 120),
+        leaseExpiresAt: new Date(now.getTime() + Math.max(30, leaseSeconds) * 1000),
+        startedAt: candidate.startedAt ?? now,
+        updatedAt: now,
+        lastError: null,
+      })
+      .where(eq(commandCenterJobs.id, candidate.id))
+      .returning();
+
+    return claimed ?? null;
+  });
+}
+
+export async function completeCommandCenterJob(
+  jobId: string,
+  leaseToken: string,
+  result: Record<string, unknown>,
+): Promise<boolean> {
+  const [completed] = await db
+    .update(commandCenterJobs)
+    .set({
+      status: 'completed',
+      resultJson: result,
+      completedAt: new Date(),
+      updatedAt: new Date(),
+      leaseToken: null,
+      leasedBy: null,
+      leaseExpiresAt: null,
+      lastError: null,
+    })
+    .where(and(
+      eq(commandCenterJobs.id, jobId),
+      eq(commandCenterJobs.status, 'running'),
+      eq(commandCenterJobs.leaseToken, leaseToken),
+    ))
+    .returning({ id: commandCenterJobs.id });
+  return Boolean(completed);
+}
+
+export async function failCommandCenterJob(
+  jobId: string,
+  leaseToken: string,
+  errorMessage: string,
+  retryDelaySeconds: number,
+): Promise<'requeued' | 'dead_letter' | 'lease_lost'> {
+  return db.transaction(async (tx) => {
+    const [job] = await tx
+      .select()
+      .from(commandCenterJobs)
+      .where(and(
+        eq(commandCenterJobs.id, jobId),
+        eq(commandCenterJobs.status, 'running'),
+        eq(commandCenterJobs.leaseToken, leaseToken),
+      ))
+      .limit(1);
+
+    if (!job) return 'lease_lost';
+
+    const dead = job.attempts >= job.maxAttempts;
+    const now = new Date();
+    await tx
+      .update(commandCenterJobs)
+      .set({
+        status: dead ? 'dead_letter' : 'queued',
+        availableAt: new Date(now.getTime() + Math.max(0, retryDelaySeconds) * 1000),
+        lastError: errorMessage.replace(/[\r\n\t]+/g, ' ').slice(0, 1000),
+        leaseToken: null,
+        leasedBy: null,
+        leaseExpiresAt: null,
+        updatedAt: now,
+      })
+      .where(and(
+        eq(commandCenterJobs.id, jobId),
+        eq(commandCenterJobs.status, 'running'),
+        eq(commandCenterJobs.leaseToken, leaseToken),
+      ));
+
+    return dead ? 'dead_letter' : 'requeued';
+  });
+}
+
+export async function cancelCommandCenterJob(jobId: string): Promise<boolean> {
+  const [cancelled] = await db
+    .update(commandCenterJobs)
+    .set({
+      status: 'cancelled',
+      cancelledAt: new Date(),
+      updatedAt: new Date(),
+      leaseToken: null,
+      leasedBy: null,
+      leaseExpiresAt: null,
+    })
+    .where(and(
+      eq(commandCenterJobs.id, jobId),
+      inArray(commandCenterJobs.status, ['queued', 'running']),
+    ))
+    .returning({ id: commandCenterJobs.id });
+  return Boolean(cancelled);
+}
+
+export async function getCommandCenterJob(jobId: string): Promise<CommandCenterJob | null> {
+  const [job] = await db
+    .select()
+    .from(commandCenterJobs)
+    .where(eq(commandCenterJobs.id, jobId))
+    .limit(1);
+  return job ?? null;
 }
