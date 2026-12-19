@@ -23,6 +23,7 @@ import {
 } from './schema.ts';
 import { COMPLETE_CHAPTERS, SUBJECTS } from '../data/curriculumCatalog.ts';
 import { CP_PEDAGOGICAL_LESSONS_SEED } from '../data/cpPedagogicalCatalog.ts';
+import { isAiTutorAccessAllowed } from '../lib/profileMutationPolicy.ts';
 import type {
   ChildCompetencyItem,
   ClassEnrollmentView,
@@ -119,62 +120,35 @@ const CONSENT_DEFINITIONS: Array<{
   },
 ];
 
-export async function getStudentTutorAccessState(studentUserId: number): Promise<{
-  familyLinked: boolean;
-  tutorAllowed: boolean;
-  aiTutorConsent: boolean;
-  dataProcessingConsent: boolean;
-}> {
-  const [profile] = await db.select({
-    parentUserId: studentProfiles.parentUserId,
-  }).from(studentProfiles)
-    .where(eq(studentProfiles.userId, studentUserId))
+export async function canStudentUseAiTutor(studentUserId: number): Promise<boolean> {
+  const [child] = await db
+    .select({
+      id: parentChildren.id,
+      parentUserId: parentChildren.parentUserId,
+      tutorAllowed: parentChildren.tutorAllowed,
+    })
+    .from(parentChildren)
+    .where(eq(parentChildren.linkedStudentUserId, studentUserId))
     .limit(1);
 
-  if (!profile?.parentUserId) {
-    return {
-      familyLinked: false,
-      tutorAllowed: false,
-      aiTutorConsent: false,
-      dataProcessingConsent: false,
-    };
-  }
+  if (!child) return false;
 
-  const [child] = await db.select({
-    id: parentChildren.id,
-    tutorAllowed: parentChildren.tutorAllowed,
-  }).from(parentChildren)
+  const consentRows = await db
+    .select({ scope: parentalConsents.consentScope, granted: parentalConsents.granted })
+    .from(parentalConsents)
     .where(and(
-      eq(parentChildren.parentUserId, profile.parentUserId),
-      eq(parentChildren.linkedStudentUserId, studentUserId),
-    ))
-    .limit(1);
-
-  if (!child) {
-    return {
-      familyLinked: false,
-      tutorAllowed: false,
-      aiTutorConsent: false,
-      dataProcessingConsent: false,
-    };
-  }
-
-  const consentRows = await db.select({
-    scope: parentalConsents.consentScope,
-    granted: parentalConsents.granted,
-  }).from(parentalConsents)
-    .where(and(
-      eq(parentalConsents.parentUserId, profile.parentUserId),
+      eq(parentalConsents.parentUserId, child.parentUserId),
       eq(parentalConsents.childId, child.id),
       inArray(parentalConsents.consentScope, ['ai_tutor', 'data_processing']),
     ));
 
-  return {
+  return isAiTutorAccessAllowed({
+    role: 'student',
     familyLinked: true,
-    tutorAllowed: child.tutorAllowed === true,
+    tutorAllowed: child.tutorAllowed,
     aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true),
     dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true),
-  };
+  });
 }
 
 export async function recordSensitiveAccessLog(params: {
