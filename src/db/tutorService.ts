@@ -314,6 +314,7 @@ Explication officielle du référentiel : ${relevantLesson.levelExplanation.slic
     groundedLessonSnippet,
     groundedSubjectName: relevantLesson?.subjectLabel || 'Programme scolaire',
     groundedChapterTitle: relevantLesson?.chapterTitle || 'Accompagnement scolaire',
+    gradeCode: params.gradeCode,
   };
 }
 
@@ -442,13 +443,12 @@ export async function runIntelligentTutor(
     userId: input.userId,
     gradeCode: input.gradeCode,
     subjectName: input.subjectName,
-    chapterTitle: grounding.groundedChapterTitle,
+    chapterTitle: input.chapterTitle,
     passedFirstName: input.studentFirstName,
   });
 
   // Determine effective adaptive difficulty for this turn
-  let effectiveDifficulty: AdaptiveDifficultyTier =
-    input.requestedDifficulty || grounding.adaptiveTier || 'debutant';
+  let effectiveDifficulty: AdaptiveDifficultyTier = grounding.adaptiveTier || 'debutant';
 
   if (input.notUnderstood) {
     effectiveDifficulty = stepDownDifficulty(effectiveDifficulty);
@@ -456,15 +456,17 @@ export async function runIntelligentTutor(
     effectiveDifficulty = stepDownDifficulty(effectiveDifficulty);
   }
 
-  const ageLabel = getApproximateAgeLabel(input.gradeCode);
+  const gradeCode = grounding.gradeCode;
+  const cycle = ['2nde', '1re', 'Terminale'].includes(gradeCode) ? 'lycee' : ['6e', '5e', '4e', '3e'].includes(gradeCode) ? 'college' : 'primaire';
+  const ageLabel = getApproximateAgeLabel(gradeCode);
   const companionName = input.companionGender === 'boy' ? 'Savi' : 'Savia';
-  const isPrimary = ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].includes(input.gradeCode);
+  const isPrimary = ['CP', 'CE1', 'CE2', 'CM1', 'CM2'].includes(gradeCode);
 
   const agePedagogyRule = isPrimary
-    ? `L'élève a environ ${ageLabel} (${input.gradeCode}, primaire). Utilise des phrases courtes (max 15 mots par phrase), un vocabulaire concret et joyeux, des exemples du quotidien (fruits, billes, jouets, famille, école). Tutoiement chaleureux.`
-    : input.cycle === 'lycee'
-      ? `L'élève a environ ${ageLabel} (${input.gradeCode}, lycée). Adopte un ton de coach méthodologique structuré, rigoureux et bienveillant.`
-      : `L'élève a environ ${ageLabel} (${input.gradeCode}, collège). Ton dynamique, clair et structuré.`;
+    ? `L'élève a environ ${ageLabel} (${gradeCode}, primaire). Utilise des phrases courtes (max 15 mots par phrase), un vocabulaire concret et joyeux, des exemples du quotidien (fruits, billes, jouets, famille, école). Tutoiement chaleureux.`
+    : cycle === 'lycee'
+      ? `L'élève a environ ${ageLabel} (${gradeCode}, lycée). Adopte un ton de coach méthodologique structuré, rigoureux et bienveillant.`
+      : `L'élève a environ ${ageLabel} (${gradeCode}, collège). Ton dynamique, clair et structuré.`;
 
   const difficultyDirective =
     effectiveDifficulty === 'debutant'
@@ -478,7 +480,7 @@ PERSONNALITÉ : Chaleureuse, patiente, encourageante, jamais condescendante. Tu 
 
 PROFIL DE L'ÉLÈVE :
 - Prénom : ${grounding.firstName} (adresse-toi naturellement à lui/elle par son prénom quand c'est pertinent).
-- Niveau : ${input.gradeCode} (${ageLabel}).
+- Niveau : ${gradeCode} (${ageLabel}).
 - Matière : ${grounding.groundedSubjectName}.
 - Chapitre : ${grounding.groundedChapterTitle}.
 - Compétences déjà acquises : ${grounding.masteredList.length > 0 ? grounding.masteredList.join(' ; ') : 'En cours de construction'}.
@@ -544,11 +546,11 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
               : 'mcq',
           competencyCode:
             parsed.interactiveExercise.competencyCode ||
-            `${input.gradeCode}-IA`,
+            `${gradeCode}-IA`,
           competencyTitle:
             parsed.interactiveExercise.competencyTitle ||
             parsed.conceptIdentified ||
-            input.chapterTitle,
+            grounding.groundedChapterTitle,
           prompt: parsed.interactiveExercise.prompt,
           options: Array.isArray(parsed.interactiveExercise.options)
             ? parsed.interactiveExercise.options.map((o) => String(o)).slice(0, 4)
@@ -560,7 +562,7 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
       : null;
 
   const structured: TutorStructuredResponse = {
-    conceptIdentified: parsed.conceptIdentified || input.chapterTitle,
+    conceptIdentified: parsed.conceptIdentified || grounding.groundedChapterTitle,
     prerequisiteCheck: parsed.prerequisiteCheck || 'Commençons par vérifier les bases ensemble.',
     explanation:
       parsed.explanation ||
@@ -596,15 +598,15 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
     const nextSuccesses = input.notUnderstood ? 0 : profile.consecutiveSuccesses;
 
     const subjectsMap = { ...(profile.workedSubjectsJson || {}) };
-    const existingSubject = subjectsMap[input.subjectName] || {
+    const existingSubject = subjectsMap[grounding.groundedSubjectName] || {
       sessions: 0,
       minutes: 0,
-      lastChapter: input.chapterTitle,
+      lastChapter: grounding.groundedChapterTitle,
     };
-    subjectsMap[input.subjectName] = {
+    subjectsMap[grounding.groundedSubjectName] = {
       sessions: existingSubject.sessions + 1,
       minutes: existingSubject.minutes + 2,
-      lastChapter: input.chapterTitle,
+      lastChapter: grounding.groundedChapterTitle,
     };
 
     const nextRecurring = [...(profile.recurringTopicsJson || [])];
@@ -619,7 +621,7 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
     const parentRec =
       nextRecurring.length > 0
         ? `Renforcer en douceur : ${nextRecurring.slice(0, 2).join(', ')} (niveau ${difficultyLabelFr(nextDifficulty)}).`
-        : `Progression régulière en ${input.subjectName} (${input.gradeCode}, niveau ${difficultyLabelFr(nextDifficulty)}).`;
+        : `Progression régulière en ${grounding.groundedSubjectName} (${gradeCode}, niveau ${difficultyLabelFr(nextDifficulty)}).`;
 
     await db
       .update(tutorAdaptiveProfiles)
@@ -632,7 +634,7 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
         tutorMinutesTotal: profile.tutorMinutesTotal + 2,
         workedSubjectsJson: subjectsMap,
         recurringTopicsJson: nextRecurring.slice(0, 6),
-        lastWorkedTopic: `${input.subjectName} · ${structured.conceptIdentified}`,
+        lastWorkedTopic: `${grounding.groundedSubjectName} · ${structured.conceptIdentified}`,
         parentRecommendation: parentRec,
         updatedAt: new Date(),
       })
@@ -641,9 +643,9 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
     await db.insert(tutorMessages).values([
       {
         userId: input.userId,
-        gradeCode: input.gradeCode,
-        subjectName: input.subjectName,
-        chapterTitle: input.chapterTitle,
+        gradeCode: gradeCode,
+        subjectName: grounding.groundedSubjectName,
+        chapterTitle: grounding.groundedChapterTitle,
         mode: input.mode,
         role: 'user',
         contentText: input.notUnderstood
@@ -654,9 +656,9 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
       },
       {
         userId: input.userId,
-        gradeCode: input.gradeCode,
-        subjectName: input.subjectName,
-        chapterTitle: input.chapterTitle,
+        gradeCode: gradeCode,
+        subjectName: grounding.groundedSubjectName,
+        chapterTitle: grounding.groundedChapterTitle,
         mode: input.mode,
         role: 'assistant',
         contentText: reply,
@@ -674,7 +676,7 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
     difficultyTier: effectiveDifficulty,
     personalization: {
       firstName: grounding.firstName,
-      gradeCode: input.gradeCode,
+      gradeCode: gradeCode,
       approximateAge: ageLabel,
       masteredCount: grounding.masteredList.length,
       weakTopicsCount: grounding.weakList.length,
