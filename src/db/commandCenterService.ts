@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from './index.ts';
-import { auditLogs } from './schema.ts';
+import { auditLogs, learningDomains, pedagogicalLessons, pedagogicalReferentials } from './schema.ts';
 
 export type CommandCenterEvent = {
   id: number;
@@ -66,4 +66,48 @@ export async function decideCommandCenterApproval(input: {
     }).returning();
     return { status: 'decided', event: event as CommandCenterEvent };
   });
+}
+
+export async function getPublishedCurriculumContext(gradeCode: string, subjectCode = 'all') {
+  const referentials = await db.select({
+    code: pedagogicalReferentials.code,
+    title: pedagogicalReferentials.title,
+    sourceReference: pedagogicalReferentials.sourceReference,
+    nonOfficialDisclaimer: pedagogicalReferentials.nonOfficialDisclaimer,
+  }).from(pedagogicalReferentials)
+    .where(eq(pedagogicalReferentials.active, true))
+    .limit(3);
+
+  const domains = await db.select({
+    subjectCode: learningDomains.subjectCode,
+    subjectLabel: learningDomains.subjectLabel,
+    title: learningDomains.title,
+    description: learningDomains.description,
+  }).from(learningDomains)
+    .where(eq(learningDomains.gradeCode, gradeCode))
+    .orderBy(asc(learningDomains.orderIndex))
+    .limit(12);
+
+  const conditions = [
+    eq(pedagogicalLessons.gradeCode, gradeCode),
+    eq(pedagogicalLessons.publicationStatus, 'published'),
+  ];
+  if (subjectCode !== 'all') conditions.push(eq(pedagogicalLessons.subjectCode, subjectCode));
+
+  const lessons = await db.select({
+    subjectLabel: pedagogicalLessons.subjectLabel,
+    domainTitle: pedagogicalLessons.domainTitle,
+    chapterTitle: pedagogicalLessons.chapterTitle,
+    lessonTitle: pedagogicalLessons.lessonTitle,
+    objective: pedagogicalLessons.objective,
+    competencies: pedagogicalLessons.competenciesJson,
+    prerequisites: pedagogicalLessons.prerequisitesJson,
+    levelExplanation: pedagogicalLessons.levelExplanation,
+    tunisiaAdaptationNote: pedagogicalLessons.tunisiaAdaptationNote,
+  }).from(pedagogicalLessons)
+    .where(and(...conditions))
+    .orderBy(asc(pedagogicalLessons.periodCode), asc(pedagogicalLessons.id))
+    .limit(8);
+
+  return { referentials, domains, publishedLessons: lessons };
 }
