@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import { sql } from 'drizzle-orm';
 import * as dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import { db } from '../db/index.ts';
 import {
   claimNextCommandCenterJob,
   completeCommandCenterJob,
@@ -34,12 +36,17 @@ let ready = true;
 
 const health = express();
 health.get('/healthz', (_req, res) => res.json({ ok: true, service: 'savia-command-center-worker' }));
-health.get('/readyz', (_req, res) => {
+health.get('/readyz', async (_req, res) => {
   if (!ready || stopping) {
     res.status(503).json({ ready: false });
     return;
   }
-  res.json({ ready: true, workerId });
+  try {
+    await db.execute(sql`SELECT 1`);
+    res.json({ ready: true, workerId });
+  } catch {
+    res.status(503).json({ ready: false, dependency: 'cloud-sql' });
+  }
 });
 const httpServer = health.listen(port, '0.0.0.0');
 
