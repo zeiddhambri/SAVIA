@@ -64,10 +64,9 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
   const level = Math.max(1, profile?.levelNumber ?? 1);
   const stars = gameStats?.saviaStars ?? null;
   const streak = gameStats?.regularityDays ?? null;
-  const weeklyGoal = Math.max(1, profile?.weeklyGoalMinutes ?? 150);
-  const weeklyDone = Math.max(0, profile?.weeklyDoneMinutes ?? 0);
-  const weeklyPercent = Math.min(100, Math.round((weeklyDone / weeklyGoal) * 100));
   const mastered = account.progress.filter((item) => item.status === 'mastered').length;
+  const trackedCompetencies = account.progress.length;
+  const masteryPercent = trackedCompetencies > 0 ? Math.round((mastered / trackedCompetencies) * 100) : 0;
   const attempted = account.progress.filter((item) => item.attemptsCount > 0).length;
   const assessmentCount = account.assessments.length;
   const nextAction = account.progress.find((item) => item.status !== 'mastered');
@@ -135,19 +134,19 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
         <div className="rounded-[24px] border border-[#6256D9]/15 bg-white p-5 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6256D9]">Défi de la semaine</p>
-              <h3 className="mt-1 font-display text-lg font-bold text-[#1E1B3A]">Fais grandir ton savoir</h3>
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6256D9]">Ton parcours de maîtrise</p>
+              <h3 className="mt-1 font-display text-lg font-bold text-[#1E1B3A]">Chaque compétence compte</h3>
             </div>
             <Target className="h-7 w-7 text-[#6256D9]" />
           </div>
           <div className="flex items-end justify-between gap-3">
-            <p className="text-sm text-[#1E1B3A]/70">Ton temps d’apprentissage cette semaine</p>
-            <p className="font-display text-xl font-extrabold tabular-nums text-[#1E1B3A]">{weeklyDone}<span className="text-xs font-semibold text-[#1E1B3A]/55"> / {weeklyGoal} min</span></p>
+            <p className="text-sm text-[#1E1B3A]/70">Compétences maîtrisées</p>
+            <p className="font-display text-xl font-extrabold tabular-nums text-[#1E1B3A]">{mastered}<span className="text-xs font-semibold text-[#1E1B3A]/55"> / {trackedCompetencies} suivies</span></p>
           </div>
           <div className="h-3 overflow-hidden rounded-full bg-[#EFEBFD]">
-            <div className="h-full rounded-full bg-gradient-to-r from-[#46C7A5] to-[#6256D9] transition-all" style={{ width: weeklyPercent + '%' }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-[#46C7A5] to-[#6256D9] transition-all" style={{ width: masteryPercent + '%' }} />
           </div>
-          <p className="text-xs font-semibold text-[#0E7C61]">{weeklyPercent >= 100 ? 'Objectif hebdomadaire atteint. Bravo !' : weeklyPercent + '% du défi accompli — chaque session compte.'}</p>
+          <p className="text-xs font-semibold text-[#0E7C61]">{trackedCompetencies === 0 ? 'Ta première quête fera apparaître tes compétences ici.' : masteryPercent + '% des compétences suivies sont maîtrisées. Continue à ton rythme.'}</p>
         </div>
         <div className="rounded-[24px] border border-amber-300/50 bg-gradient-to-br from-[#FFF9E9] to-[#FFF0C9] p-5 space-y-3">
           <div className="flex items-center justify-between gap-3">
