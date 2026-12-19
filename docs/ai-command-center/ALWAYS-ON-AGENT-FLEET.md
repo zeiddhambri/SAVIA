@@ -89,3 +89,6 @@ This branch adds the worker process, queue service/schema, SQL migration, privat
 ## Parental consent provenance
 
 The consent model defaults all child-data, AI-tutor and teacher-sharing permissions to denied. A consent record is considered effective only when it is explicitly marked `parent_action`; historical rows are migrated as `legacy_unknown` and do not authorize processing until a parent reaffirms them. The AI tutor and exercise-check routes fail closed without a linked family, the parent-controlled tutor toggle, and explicit `ai_tutor` plus `data_processing` consent.
+
+
+Family-link integrity is enforced at database level with unique partial indexes on non-empty family codes and linked student accounts. Migration 005 aborts if historical duplicates exist; it does not silently choose or unlink a child.
