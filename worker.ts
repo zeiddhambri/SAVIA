@@ -1,5 +1,5 @@
 import express from 'express';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import 'dotenv/config';
 import { GoogleGenAI } from '@google/genai';
 import {
@@ -10,6 +10,7 @@ import {
   getAgentTaskQueueSnapshot,
   getCurriculumCoverageSnapshot,
   getPublishedCurriculumSample,
+  getLatestOfficialSourceWatchSnapshot,
   recordWorkerHeartbeat,
   type AgentTask,
 } from './src/db/agentWorkerService.ts';
@@ -117,6 +118,83 @@ async function runCurriculumReviewAgent(task: AgentTask, agent: ReviewAgent): Pr
   };
 }
 
+const OFFICIAL_SOURCE_WATCHLIST = [
+  { key: 'french-programmes', url: 'https://www.education.gouv.fr/programmes-scolaires-41483' },
+  { key: 'efe-homologation', url: 'https://www.education.gouv.fr/les-etablissements-d-enseignement-francais-l-etranger-8312' },
+  { key: 'homologation-procedure', url: 'https://eduscol.education.gouv.fr/5127/l-homologation-principes-et-procedure' },
+  { key: 'science-technology-2026', url: 'https://www.education.gouv.fr/bo/2026/Hebdo24/MENE2611650A' },
+] as const;
+
+async function runOfficialSourceWatchAgent(): Promise<Record<string, unknown>> {
+  const previous = await getLatestOfficialSourceWatchSnapshot();
+  const previousSources = previous && Array.isArray(previous['sources']) ? previous['sources'] : [];
+  const previousHashes = new Map<string, string>();
+  for (const entry of previousSources) {
+    if (entry && typeof entry === 'object') {
+      const item = entry as Record<string, unknown>;
+      if (typeof item['key'] === 'string' && typeof item['sha256'] === 'string') {
+        previousHashes.set(item['key'], item['sha256']);
+      }
+    }
+  }
+
+  const sources = await Promise.all(OFFICIAL_SOURCE_WATCHLIST.map(async (source) => {
+    try {
+      const response = await fetch(source.url, {
+        headers: { 'user-agent': 'SAVIA-Official-Curriculum-Monitor/1.0' },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) throw new Error(`HTTP_${response.status}`);
+      const html = await response.text();
+      if (html.length > 2_000_000) throw new Error('SOURCE_TOO_LARGE');
+      const title = html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim().slice(0, 240) || source.key;
+      const normalizedText = html
+        .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
+        .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
+        .replace(/<!--[\\s\\S]*?-->/g, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;|&#160;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/\\s+/g, ' ')
+        .trim();
+      const sha256 = createHash('sha256').update(normalizedText).digest('hex');
+      const previousHash = previousHashes.get(source.key);
+      return {
+        key: source.key,
+        url: source.url,
+        title,
+        status: 'ok',
+        sha256,
+        changed: previousHash !== undefined && previousHash !== sha256,
+        baselineCreated: previousHash === undefined,
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      return {
+        key: source.key,
+        url: source.url,
+        status: 'error',
+        error: safeErrorMessage(error),
+        changed: false,
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }));
+
+  const changes = sources.filter((source) => source.changed);
+  const failures = sources.filter((source) => source.status === 'error');
+  return {
+    agent: 'OFFICIAL_SOURCE_WATCH',
+    generatedAt: new Date().toISOString(),
+    sources,
+    changesDetected: changes.map(({ key, url, title }) => ({ key, url, title })),
+    failures: failures.map(({ key, url, error }) => ({ key, url, error })),
+    summary: `${sources.length} sources officielles contrôlées · ${changes.length} changement(s) détecté(s) · ${failures.length} erreur(s) de collecte.`,
+    humanReviewRequired: changes.length > 0 || failures.length > 0,
+    note: 'Comparaison de contenu à titre de veille uniquement. Toute modification doit être vérifiée humainement dans la source officielle avant mise à jour du référentiel SAVIA.',
+  };
+}
+
 async function processTask(task: AgentTask): Promise<Record<string, unknown>> {
   switch (task.taskType) {
     case 'curriculum_quality_scan':
@@ -125,6 +203,8 @@ async function processTask(task: AgentTask): Promise<Record<string, unknown>> {
       return runCurriculumReviewAgent(task, 'ASSESSMENT_QUALITY');
     case 'accessibility_content_scan':
       return runCurriculumReviewAgent(task, 'ACCESSIBILITY');
+    case 'official_source_watch':
+      return runOfficialSourceWatchAgent();
     case 'curriculum_coverage_snapshot':
       return {
         agent: 'CURRICULUM_DATA',
