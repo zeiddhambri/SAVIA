@@ -172,37 +172,72 @@ export async function enqueueCommandCenterJob(input: {
   subjectCode: string;
   maxAttempts?: number;
 }): Promise<{ job: CommandCenterJob; created: boolean }> {
-  const [created] = await db
-    .insert(commandCenterJobs)
-    .values({
-      id: randomUUID(),
-      missionId: input.missionId,
-      idempotencyKey: input.idempotencyKey,
-      requestedByUserId: input.requestedByUserId,
-      team: input.team,
-      agentId: input.agentId,
-      title: input.title.slice(0, 160),
-      description: input.description.slice(0, 2000),
-      gradeCode: input.gradeCode,
-      subjectCode: input.subjectCode,
-      maxAttempts: Math.min(Math.max(input.maxAttempts ?? 3, 1), 10),
-    })
-    .onConflictDoNothing()
-    .returning();
+  return db.transaction(async (tx) => {
+    // Serialize only the short enqueue transaction so concurrent admins cannot
+    // exceed global or per-admin pending-job caps.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('savia-command-center-enqueue-capacity'))`);
 
-  if (created) return { job: created, created: true };
+    const [existing] = await tx
+      .select()
+      .from(commandCenterJobs)
+      .where(or(
+        eq(commandCenterJobs.idempotencyKey, input.idempotencyKey),
+        eq(commandCenterJobs.missionId, input.missionId),
+      ))
+      .limit(1);
+    if (existing) return { job: existing, created: false };
 
-  const [existing] = await db
-    .select()
-    .from(commandCenterJobs)
-    .where(or(
-      eq(commandCenterJobs.idempotencyKey, input.idempotencyKey),
-      eq(commandCenterJobs.missionId, input.missionId),
-    ))
-    .limit(1);
+    const pendingStatuses = ['queued', 'running'];
+    const [globalPending] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(commandCenterJobs)
+      .where(inArray(commandCenterJobs.status, pendingStatuses));
+    if ((globalPending?.count ?? 0) >= 100) {
+      throw new Error('Global Command Center queue capacity reached.');
+    }
 
-  if (!existing) throw new Error('Unable to resolve idempotent Command Center job enqueue.');
-  return { job: existing, created: false };
+    const [adminPending] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(commandCenterJobs)
+      .where(and(
+        eq(commandCenterJobs.requestedByUserId, input.requestedByUserId),
+        inArray(commandCenterJobs.status, pendingStatuses),
+      ));
+    if ((adminPending?.count ?? 0) >= 10) {
+      throw new Error('Per-admin Command Center queue capacity reached.');
+    }
+
+    const [created] = await tx
+      .insert(commandCenterJobs)
+      .values({
+        id: randomUUID(),
+        missionId: input.missionId,
+        idempotencyKey: input.idempotencyKey,
+        requestedByUserId: input.requestedByUserId,
+        team: input.team,
+        agentId: input.agentId,
+        title: input.title.slice(0, 160),
+        description: input.description.slice(0, 2000),
+        gradeCode: input.gradeCode,
+        subjectCode: input.subjectCode,
+        maxAttempts: Math.min(Math.max(input.maxAttempts ?? 3, 1), 10),
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    if (created) return { job: created, created: true };
+
+    const [conflict] = await tx
+      .select()
+      .from(commandCenterJobs)
+      .where(or(
+        eq(commandCenterJobs.idempotencyKey, input.idempotencyKey),
+        eq(commandCenterJobs.missionId, input.missionId),
+      ))
+      .limit(1);
+    if (!conflict) throw new Error('Unable to resolve idempotent Command Center job enqueue.');
+    return { job: conflict, created: false };
+  });
 }
 
 /**
