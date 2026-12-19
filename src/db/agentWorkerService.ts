@@ -108,7 +108,9 @@ export async function completeAgentTask(taskId: number, workerId: string, result
 export async function failAgentTask(task: AgentTask, workerId: string, error: unknown): Promise<void> {
   const terminal = task.attempts >= task.maxAttempts;
   const delayMs = Math.min(60 * 60 * 1000, 30_000 * (2 ** Math.max(0, task.attempts - 1)));
-  const message = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const apiKey = process.env['GEMINI_API_KEY'];
+  const message = (apiKey ? rawMessage.split(apiKey).join('[REDACTED]') : rawMessage).slice(0, 1000);
   await db.update(agentTasks).set({
     status: terminal ? 'failed' : 'pending',
     availableAt: new Date(Date.now() + delayMs),
