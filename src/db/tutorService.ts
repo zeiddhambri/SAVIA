@@ -196,14 +196,13 @@ async function loadPedagogicalGrounding(params: {
   subjectName: string;
   chapterTitle: string;
   passedFirstName?: string;
-  passedMistakes?: string[];
 }) {
   let firstName = extractSafeFirstName(params.passedFirstName);
   let adaptiveTier: AdaptiveDifficultyTier = 'debutant';
   let consecutiveSuccesses = 0;
   let consecutiveFailures = 0;
   let masteredList: string[] = [];
-  let weakList: string[] = [...(params.passedMistakes || [])];
+  let weakList: string[] = [];
   let recentAssessments: string[] = [];
   let dbHistory: Array<{ role: string; text: string }> = [];
 
@@ -259,7 +258,8 @@ async function loadPedagogicalGrounding(params: {
       .reverse()
       .map((m) => ({ role: m.role, text: m.contentText.slice(0, 350) }));
 
-    if (studentRow && !params.gradeCode) {
+    if (studentRow?.gradeCode) {
+      // The authenticated learner profile, not the browser payload, is authoritative.
       params.gradeCode = studentRow.gradeCode;
     }
   }
@@ -312,6 +312,8 @@ Explication officielle du référentiel : ${relevantLesson.levelExplanation.slic
     recentAssessments,
     dbHistory,
     groundedLessonSnippet,
+    groundedSubjectName: relevantLesson?.subjectLabel || 'Programme scolaire',
+    groundedChapterTitle: relevantLesson?.chapterTitle || 'Accompagnement scolaire',
   };
 }
 
@@ -323,12 +325,10 @@ export interface GenerateTutorInput {
   cycle: string;
   subjectName: string;
   chapterTitle: string;
-  chapterSummary: string;
   companionGender: CompanionGender;
   studentFirstName?: string;
   notUnderstood?: boolean;
   requestedDifficulty?: AdaptiveDifficultyTier;
-  mistakePatterns?: string[];
 }
 
 const TUTOR_RESPONSE_SCHEMA = {
@@ -442,9 +442,8 @@ export async function runIntelligentTutor(
     userId: input.userId,
     gradeCode: input.gradeCode,
     subjectName: input.subjectName,
-    chapterTitle: input.chapterTitle,
+    chapterTitle: grounding.groundedChapterTitle,
     passedFirstName: input.studentFirstName,
-    passedMistakes: input.mistakePatterns,
   });
 
   // Determine effective adaptive difficulty for this turn
@@ -480,8 +479,8 @@ PERSONNALITÉ : Chaleureuse, patiente, encourageante, jamais condescendante. Tu 
 PROFIL DE L'ÉLÈVE :
 - Prénom : ${grounding.firstName} (adresse-toi naturellement à lui/elle par son prénom quand c'est pertinent).
 - Niveau : ${input.gradeCode} (${ageLabel}).
-- Matière : ${input.subjectName}.
-- Chapitre : ${input.chapterTitle}.
+- Matière : ${grounding.groundedSubjectName}.
+- Chapitre : ${grounding.groundedChapterTitle}.
 - Compétences déjà acquises : ${grounding.masteredList.length > 0 ? grounding.masteredList.join(' ; ') : 'En cours de construction'}.
 - Difficultés précédentes / points à consolider : ${grounding.weakList.length > 0 ? grounding.weakList.join(' ; ') : 'Aucune difficulté particulière signalée'}.
 - Historique récent d'exercices : ${grounding.recentAssessments.length > 0 ? grounding.recentAssessments.join(' | ') : 'Première session sur ce thème'}.
@@ -489,7 +488,6 @@ PROFIL DE L'ÉLÈVE :
 
 ANCRAGE PÉDAGOGIQUE (NE PAS INVENTER DE RÈGLES HORS PROGRAMME) :
 ${grounding.groundedLessonSnippet}
-${input.chapterSummary ? `Résumé du chapitre actif : ${input.chapterSummary.slice(0, 500)}` : ''}
 
 MÉTHODE PÉDAGOGIQUE PROGRESSIVE OBLIGATOIRE :
 1. Identifier précisément la notion (conceptIdentified).
@@ -546,7 +544,7 @@ ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas comp
               : 'mcq',
           competencyCode:
             parsed.interactiveExercise.competencyCode ||
-            `${input.gradeCode}-${input.subjectName.slice(0, 4).toUpperCase()}-IA`,
+            `${input.gradeCode}-IA`,
           competencyTitle:
             parsed.interactiveExercise.competencyTitle ||
             parsed.conceptIdentified ||
