@@ -54,7 +54,7 @@ after(async () => {
 async function createChild(parentUserId: number, familyLinkCode: string, linkedStudentUserId: number | null = null) {
   await db.execute(sql`
     INSERT INTO parent_children (parent_user_id, linked_student_user_id, family_link_code, child_name, grade_code)
-    VALUES (${parentUserId}, ${linkedStudentUserId}, ${familyLinkCode}, 'Élève test', 'CE2')
+    VALUES (${parentUserId}, ${linkedStudentUserId}, ${familyLinkCode.toUpperCase()}, 'Élève test', 'CE2')
   `);
   const [child] = await db.select({ id: parentChildren.id })
     .from(parentChildren)
