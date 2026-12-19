@@ -81,8 +81,8 @@ async function runCurriculumReviewAgent(task: AgentTask, agent: ReviewAgent): Pr
       'Aucune donnée personnelle d’élève n’est fournie ni autorisée.',
       'Distingue les défauts certains, les risques et les hypothèses. Chaque constat doit identifier la leçon concernée et proposer une correction concrète.',
       'Réponds en JSON strict avec summary, findings (array), priorities (array), humanReviewRequired (boolean).',
-    ].join('\\n'),
-    input: `Revue quotidienne ${agent} du catalogue publié. Analyse cet échantillon de contenus pédagogiques :\\n${JSON.stringify(lessonContext)}\\nRetourne des constats exploitables et des recommandations concrètes.`,
+    ].join('\n'),
+    input: `Revue quotidienne ${agent} du catalogue publié. Analyse cet échantillon de contenus pédagogiques :\n${JSON.stringify(lessonContext)}\nRetourne des constats exploitables et des recommandations concrètes.`,
     response_format: { type: 'text', mime_type: 'application/json' },
   });
 
