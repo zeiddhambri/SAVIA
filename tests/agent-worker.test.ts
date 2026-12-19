@@ -23,11 +23,23 @@ before(async () => {
     source_reference TEXT NOT NULL DEFAULT '',
     active BOOLEAN NOT NULL DEFAULT TRUE
   )`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS parent_children (
+    id SERIAL PRIMARY KEY,
+    tutor_allowed BOOLEAN NOT NULL DEFAULT TRUE
+  )`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS parental_consents (
+    id SERIAL PRIMARY KEY,
+    parent_user_id INTEGER,
+    child_id INTEGER,
+    consent_scope TEXT NOT NULL,
+    granted BOOLEAN NOT NULL DEFAULT TRUE
+  )`);
 
   for (const migrationPath of [
     '../infra/gcp/migrations/001_agent_tasks.sql',
     '../infra/gcp/migrations/002_agent_worker_least_privilege.sql',
     '../infra/gcp/migrations/003_curriculum_provenance.sql',
+    '../infra/gcp/migrations/004_fail_closed_consent_provenance.sql',
   ]) {
     const migration = readFileSync(new URL(migrationPath, import.meta.url), 'utf8');
     await db.execute(sql.raw(migration));
