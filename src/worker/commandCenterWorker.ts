@@ -1,0 +1,152 @@
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import * as dotenv from 'dotenv';
+import { GoogleGenAI } from '@google/genai';
+import {
+  claimNextCommandCenterJob,
+  completeCommandCenterJob,
+  failCommandCenterJob,
+  getPublishedCurriculumContext,
+} from '../db/commandCenterService.ts';
+import { logAiUsage } from '../db/commercialService.ts';
+import {
+  COMMAND_CENTER_AGENTS,
+  runCommandCenterAgent,
+  runCommandCenterTeam,
+} from '../ai/command-center/agentRuntime.ts';
+
+dotenv.config();
+
+const apiKey = process.env.GEMINI_API_KEY;
+if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  throw new Error('GEMINI_API_KEY is required by the SAVIA Command Center worker.');
+}
+
+const workerId = (process.env.SAVIA_WORKER_ID || `savia-worker-${randomUUID()}`).slice(0, 120);
+const pollMs = Math.min(Math.max(Number(process.env.SAVIA_WORKER_POLL_MS) || 2500, 500), 30000);
+const leaseSeconds = Math.min(Math.max(Number(process.env.SAVIA_WORKER_LEASE_SECONDS) || 900, 120), 3600);
+const port = Number(process.env.PORT) || 8080;
+const ai = new GoogleGenAI({ apiKey });
+let stopping = false;
+let ready = true;
+
+const health = express();
+health.get('/healthz', (_req, res) => res.json({ ok: true, service: 'savia-command-center-worker' }));
+health.get('/readyz', (_req, res) => {
+  if (!ready || stopping) {
+    res.status(503).json({ ready: false });
+    return;
+  }
+  res.json({ ready: true, workerId });
+});
+const httpServer = health.listen(port, '0.0.0.0');
+
+process.on('SIGTERM', () => { stopping = true; ready = false; });
+process.on('SIGINT', () => { stopping = true; ready = false; });
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function assertSafeAgentOutput(result: {
+  summary: string;
+  deliverable: string;
+  assumptions: string[];
+  risks: string[];
+  nextActions: string[];
+}) {
+  const output = [result.summary, result.deliverable, ...result.assumptions, ...result.risks, ...result.nextActions].join(' ');
+  const unsafePatterns = [
+    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
+    /(?:\+216|00216|0)(?:2|4|5|7|9)\d{7}/,
+    /(?:adresse personnelle|domicile de l'élève|numéro de téléphone personnel)/i,
+  ];
+  if (unsafePatterns.some((pattern) => pattern.test(output))) {
+    throw new Error('Agent output rejected by worker child-safety data filter.');
+  }
+}
+
+async function executeJob(job: Awaited<ReturnType<typeof claimNextCommandCenterJob>> & {}) {
+  if (!job) return;
+  const profile = COMMAND_CENTER_AGENTS[job.agentId];
+  if (!profile || (profile.id !== 'commander' && profile.team !== job.team)) {
+    throw new Error('Queued job references an unknown or unauthorized agent.');
+  }
+
+  let curriculumContext = '';
+  if (job.team === 'INTELLIGENCE') {
+    const catalog = await getPublishedCurriculumContext(job.gradeCode, job.subjectCode);
+    curriculumContext = JSON.stringify(catalog).slice(0, 10000);
+  }
+
+  const mission = {
+    title: job.title,
+    description: job.description,
+    gradeCode: job.gradeCode,
+    subjectCode: job.subjectCode,
+    curriculumContext,
+  };
+
+  const result = profile.id === 'commander'
+    ? await runCommandCenterTeam(ai, job.team, mission)
+    : await runCommandCenterAgent(ai, profile, mission);
+
+  assertSafeAgentOutput(result);
+
+  await logAiUsage({
+    userId: job.requestedByUserId,
+    endpoint: 'command_center_worker',
+    modelName: 'gemini-4-hydrogen',
+    inputLengthChars: result.usage?.inputChars ?? job.title.length + job.description.length,
+    outputLengthChars: result.usage?.outputChars ?? result.summary.length + result.deliverable.length,
+  });
+
+  const completed = await completeCommandCenterJob(job.id, job.leaseToken!, {
+    summary: result.summary,
+    deliverable: result.deliverable,
+    assumptions: result.assumptions,
+    risks: result.risks,
+    nextActions: result.nextActions,
+    usage: result.usage ?? null,
+    workerId,
+  });
+
+  if (!completed) {
+    throw new Error('Worker lease was lost before the result could be committed.');
+  }
+}
+
+async function runWorkerLoop() {
+  console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, leaseSeconds }));
+  while (!stopping) {
+    let job: Awaited<ReturnType<typeof claimNextCommandCenterJob>> = null;
+    try {
+      job = await claimNextCommandCenterJob(workerId, leaseSeconds);
+      if (!job) {
+        await sleep(pollMs);
+        continue;
+      }
+
+      console.info(JSON.stringify({ event: 'job.claimed', workerId, jobId: job.id, missionId: job.missionId, attempt: job.attempts }));
+      try {
+        await executeJob(job);
+        console.info(JSON.stringify({ event: 'job.completed', workerId, jobId: job.id }));
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Unknown worker failure';
+        const delay = Math.min(300, 10 * 2 ** Math.max(0, job.attempts - 1));
+        const outcome = await failCommandCenterJob(job.id, job.leaseToken!, message, delay);
+        console.error(JSON.stringify({ event: 'job.failed', workerId, jobId: job.id, outcome, error: message.slice(0, 300) }));
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown queue failure';
+      console.error(JSON.stringify({ event: 'worker.loop_error', workerId, error: message.slice(0, 300) }));
+      await sleep(Math.min(pollMs * 4, 15000));
+    }
+  }
+
+  ready = false;
+  await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+  console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
+}
+
+await runWorkerLoop();
