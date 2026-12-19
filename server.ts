@@ -713,6 +713,12 @@ app.post('/api/pedagogy/admin/referentials', requireAuth, async (req: AuthReques
       sourceTitle,
       sourceReference,
       sourceUrl,
+      sourceAuthority,
+      sourcePublishedAt,
+      effectiveFromSchoolYear,
+      effectiveToSchoolYear,
+      supersedesCode,
+      verificationStatus,
       tunisiaAdaptationSummary,
       nonOfficialDisclaimer,
       active,
@@ -722,6 +728,18 @@ app.post('/api/pedagogy/admin/referentials', requireAuth, async (req: AuthReques
       res.status(400).json({ error: 'Code, titre et source du référentiel requis.' });
       return;
     }
+
+    const sourceDate = typeof sourcePublishedAt === 'string' && sourcePublishedAt.trim()
+      ? new Date(sourcePublishedAt)
+      : undefined;
+    if (sourceDate && Number.isNaN(sourceDate.getTime())) {
+      res.status(400).json({ error: 'Date de publication de la source invalide.' });
+      return;
+    }
+    const allowedVerificationStatuses = ['unverified', 'source_verified', 'pedagogically_reviewed'];
+    const safeVerificationStatus = user.role === 'admin' && allowedVerificationStatuses.includes(verificationStatus)
+      ? verificationStatus as 'unverified' | 'source_verified' | 'pedagogically_reviewed'
+      : undefined;
 
     await upsertReferentialAdmin(user.id, {
       id: typeof id === 'number' ? id : undefined,
@@ -734,6 +752,16 @@ app.post('/api/pedagogy/admin/referentials', requireAuth, async (req: AuthReques
       sourceTitle: typeof sourceTitle === 'string' ? sourceTitle : title,
       sourceReference,
       sourceUrl: typeof sourceUrl === 'string' ? sourceUrl : '',
+      sourceAuthority: typeof sourceAuthority === 'string' ? sourceAuthority : 'Ministère de l’Éducation nationale',
+      sourcePublishedAt: sourceDate,
+      effectiveFromSchoolYear: typeof effectiveFromSchoolYear === 'string' ? effectiveFromSchoolYear : (typeof schoolYear === 'string' ? schoolYear : '2026-2027'),
+      effectiveToSchoolYear: typeof effectiveToSchoolYear === 'string' ? effectiveToSchoolYear : '',
+      supersedesCode: typeof supersedesCode === 'string' ? supersedesCode : '',
+      ...(safeVerificationStatus ? {
+        verificationStatus: safeVerificationStatus,
+        verifiedByUserId: safeVerificationStatus === 'unverified' ? null : user.id,
+        verifiedAt: safeVerificationStatus === 'unverified' ? null : new Date(),
+      } : {}),
       tunisiaAdaptationSummary: typeof tunisiaAdaptationSummary === 'string' ? tunisiaAdaptationSummary : '',
       nonOfficialDisclaimer:
         typeof nonOfficialDisclaimer === 'string' && nonOfficialDisclaimer.trim()
