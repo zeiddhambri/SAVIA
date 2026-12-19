@@ -97,6 +97,7 @@ import {
 import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
+import { COMMAND_CENTER_AGENTS, runCommandCenterAgent } from './src/ai/command-center/agentRuntime.ts';
 
 dotenv.config();
 
@@ -2364,6 +2365,42 @@ app.post('/api/admin/command-center/missions', requireAuth, async (req: AuthRequ
   }
 });
 
+// Execute a bounded, text-only L1/L2 agent task. No external tools or student records are available.
+app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: AuthRequest, res) => {
+  const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
+  if (!adminUser) return;
+  if (!checkAiRateLimit(req.user!.uid)) { res.status(429).json({ error: 'Limite temporaire de missions IA atteinte. Réessaie plus tard.' }); return; }
+  const ai = getGeminiClient();
+  if (!ai) { res.status(503).json({ error: 'Le moteur IA SAVIA n’est pas configuré sur cet environnement.' }); return; }
+  try {
+    const events = await listCommandCenterEvents(200);
+    const created = events.find((event) => event.targetId === req.params.id && event.action === 'mission.created');
+    if (!created) { res.status(404).json({ error: 'Mission introuvable.' }); return; }
+    const details = JSON.parse(created.details) as { title?: unknown; description?: unknown; agentId?: unknown; team?: unknown; executionEnabled?: unknown };
+    if (created.actorUserId !== adminUser.id) { res.status(403).json({ error: 'Seul le créateur de la mission peut lancer cette première version.' }); return; }
+    if (details.executionEnabled !== false) { res.status(400).json({ error: 'Configuration de mission non autorisée.' }); return; }
+    const profile = typeof details.agentId === 'string' ? COMMAND_CENTER_AGENTS[details.agentId] : undefined;
+    if (!profile || profile.team !== details.team) { res.status(400).json({ error: 'Agent ou équipe non autorisé.' }); return; }
+    if (typeof details.title !== 'string' || typeof details.description !== 'string' || details.description.length > 2000) { res.status(400).json({ error: 'Contenu de mission invalide.' }); return; }
+    if (containsPromptInjection(details.title + '\\n' + details.description)) { res.status(400).json({ error: 'La mission contient des instructions non autorisées.' }); return; }
+    if (events.some((event) => event.targetId === req.params.id && ['mission.started', 'mission.completed', 'mission.failed'].includes(event.action))) {
+      res.status(409).json({ error: 'Cette mission a déjà été lancée ou clôturée.' }); return;
+    }
+    await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.started', targetId: req.params.id, details: { agentId: profile.id, executionMode: 'text-only', toolsEnabled: false } });
+    try {
+      const result = await runCommandCenterAgent(ai, profile, { title: details.title, description: details.description });
+      const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.completed', targetId: req.params.id, details: { agentId: profile.id, result, executionMode: 'text-only', toolsEnabled: false } });
+      res.json({ result, event, executionMode: 'text-only' });
+    } catch (error: unknown) {
+      await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.failed', targetId: req.params.id, details: { agentId: profile.id, error: 'Agent execution failed.' } });
+      console.error('Command Center agent execution error:', error);
+      res.status(502).json({ error: 'L’agent n’a pas pu terminer la mission. Le journal a été mis à jour.' });
+    }
+  } catch (error: unknown) {
+    console.error('Command Center mission run error:', error);
+    res.status(500).json({ error: 'Impossible de lancer la mission.' });
+  }
+});
 app.post('/api/admin/command-center/approvals', requireAuth, async (req: AuthRequest, res) => {
   try {
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
