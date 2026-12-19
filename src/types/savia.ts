@@ -18,6 +18,7 @@ export type AppView =
   | 'teacher'
   | 'content_manager'
   | 'admin'
+  | 'command-center'
   | 'pricing'
   | 'privacy'
   | 'blog'
