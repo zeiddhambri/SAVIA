@@ -118,17 +118,21 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
     throw new Error('Worker lease was lost before the result could be committed.');
   }
 
-  await recordCommandCenterEvent({
-    actorUserId: job.requestedByUserId,
-    action: 'mission.completed',
-    targetId: job.missionId,
-    details: {
-      agentId: job.agentId,
-      result,
-      executionMode: 'durable-worker',
-      toolsEnabled: false,
-    },
-  });
+  try {
+    await recordCommandCenterEvent({
+      actorUserId: job.requestedByUserId,
+      action: 'mission.completed',
+      targetId: job.missionId,
+      details: {
+        agentId: job.agentId,
+        result,
+        executionMode: 'durable-worker',
+        toolsEnabled: false,
+      },
+    });
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'worker.completion_event_failed', jobId: job.id, error: error instanceof Error ? error.message.slice(0, 200) : 'unknown' }));
+  }
 
   try {
     await logAiUsage({
