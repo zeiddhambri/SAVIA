@@ -8,6 +8,8 @@ import {
   completeCommandCenterJob,
   enqueueCommandCenterJob,
   failCommandCenterJob,
+  getCommandCenterJobByMission,
+  renewCommandCenterJobLease,
   cancelCommandCenterJob,
 } from '../src/db/commandCenterService.ts';
 import { commandCenterJobs } from '../src/db/schema.ts';
@@ -72,6 +74,8 @@ test('enqueue is idempotent and concurrent workers cannot double-claim a job', a
   assert.equal(first.created, true);
   assert.equal(duplicate.created, false);
   assert.equal(duplicate.job.id, first.job.id);
+  const byMission = await getCommandCenterJobByMission(input.missionId);
+  assert.equal(byMission?.id, first.job.id);
 
   const claims = await Promise.all([
     claimNextCommandCenterJob('worker-a', 120),
@@ -83,6 +87,8 @@ test('enqueue is idempotent and concurrent workers cannot double-claim a job', a
 
   const wrongLease = await completeCommandCenterJob(first.job.id, 'not-the-lease', { summary: 'forged' });
   assert.equal(wrongLease, false);
+  assert.equal(await renewCommandCenterJobLease(first.job.id, claimed[0]!.leaseToken!, 180), true);
+  assert.equal(await renewCommandCenterJobLease(first.job.id, 'stale-token', 180), false);
 
   const success = await completeCommandCenterJob(first.job.id, claimed[0]!.leaseToken!, {
     summary: 'Completed once',
