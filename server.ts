@@ -99,6 +99,7 @@ import { adminAuth } from './src/lib/firebase-admin.ts';
 import { getSelfProfileMutationError } from './src/lib/profileMutationPolicy.ts';
 import { claimCommandCenterMission, decideCommandCenterApproval, getPublishedCurriculumContext, listCommandCenterEvents, recordCommandCenterEvent } from './src/db/commandCenterService.ts';
 import { COMMAND_CENTER_AGENTS, runCommandCenterAgent, runCommandCenterTeam } from './src/ai/command-center/agentRuntime.ts';
+import { getAgentTaskQueueSnapshot, listRecentAgentTasks } from './src/db/agentWorkerService.ts';
 
 dotenv.config();
 
@@ -392,6 +393,27 @@ app.post('/api/teachers/assignments', requireAuth, async (req: AuthRequest, res)
   } catch (error: unknown) {
     console.error('Create assignment error:', error);
     res.status(500).json({ error: 'Impossible d’assigner le devoir.' });
+  }
+});
+
+// Admin-only monitoring for the durable background agent fleet.
+app.get('/api/admin/agent-fleet', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await requireRole(
+      req,
+      res,
+      ['admin'],
+      'Accès réservé aux administrateurs.',
+    );
+    if (!user) return;
+    const [queue, recentTasks] = await Promise.all([
+      getAgentTaskQueueSnapshot(),
+      listRecentAgentTasks(30),
+    ]);
+    res.json({ queue, recentTasks });
+  } catch (error: unknown) {
+    console.error('Agent fleet monitoring error:', error);
+    res.status(503).json({ error: 'Le suivi des agents de fond est momentanément indisponible.' });
   }
 });
 
