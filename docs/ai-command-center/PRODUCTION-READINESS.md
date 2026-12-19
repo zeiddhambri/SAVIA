@@ -66,7 +66,7 @@ Do not activate Cloud Scheduler or deploy the worker until PR #13 has been revie
 
 - Durable task table: `agent_tasks` schema and `infra/gcp/migrations/001_agent_tasks.sql`.
 - Queue semantics: idempotent daily enqueue keys, PostgreSQL `FOR UPDATE SKIP LOCKED`, 10-minute leases, bounded retries and bounded batch processing.
-- Initial recurring agents: PEDAGO_QUALITY, ASSESSMENT_QUALITY and ACCESSIBILITY (three reviews every six hours of rotating samples of up to twelve published lessons each), CURRICULUM_DATA (daily coverage snapshot) and FLEET_MONITOR (six-hour queue monitoring).
+- Initial recurring agents: PEDAGO_QUALITY, ASSESSMENT_QUALITY and ACCESSIBILITY (three reviews every six hours of rotating samples of up to twelve published lessons each), CURRICULUM_DATA (daily coverage snapshot), OFFICIAL_SOURCE_WATCH (daily allowlisted official-source monitoring) and FLEET_MONITOR (six-hour queue monitoring).
 - Privacy: background payloads and model context must contain published curriculum content only; no learner or parent data is permitted.
 - Runtime: private Cloud Run service, minimum one warm instance, Scheduler OIDC tick every minute. Continuous baseline cost must be budgeted.
 - Agent outputs are advisory and require human pedagogical review. No autonomous publication or student-level intervention is enabled.
