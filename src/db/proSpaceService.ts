@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
@@ -107,7 +108,7 @@ const CONSENT_DEFINITIONS: Array<{
     label: 'Partage avec l’enseignant de classe',
     description:
       'Permet à l’enseignant de la classe associée de consulter les résultats de devoirs et compétences de l’élève.',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'data_processing',
@@ -477,7 +478,7 @@ export async function createParentChildPro(
     studentLinkCode?: string;
   },
 ) {
-  const familyLinkCode = `FAM-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+  const familyLinkCode = `FAM-${randomBytes(8).toString('hex').toUpperCase()}`;
   const [inserted] = await db
     .insert(parentChildren)
     .values({
@@ -504,6 +505,15 @@ export async function createParentChildPro(
       .where(eq(classes.inviteCode, payload.studentLinkCode.trim().toUpperCase()))
       .limit(1);
     if (targetClass) {
+      const [shareConsent] = await db
+        .select({ granted: parentalConsents.granted })
+        .from(parentalConsents)
+        .where(and(
+          eq(parentalConsents.parentUserId, parentUserId),
+          eq(parentalConsents.childId, inserted.id),
+          eq(parentalConsents.consentScope, 'teacher_sharing'),
+        ))
+        .limit(1);
       await db
         .insert(classEnrollments)
         .values({
@@ -513,7 +523,7 @@ export async function createParentChildPro(
           studentName: inserted.childName,
           gradeCode: inserted.gradeCode,
           enrollmentStatus: 'active',
-          guardianShareApproved: true,
+          guardianShareApproved: shareConsent?.granted === true,
         })
         .onConflictDoNothing();
     }
@@ -638,7 +648,7 @@ export async function enrollChildInClassByInviteCode(
     )
     .limit(1);
 
-  const shareApproved = consent ? consent.granted : true;
+  const shareApproved = consent?.granted === true;
 
   await db
     .insert(classEnrollments)
@@ -1182,7 +1192,7 @@ export async function enrollStudentInTeacherClass(
     if (found) linkedChild = found;
   }
 
-  let guardianApproved = true;
+  let guardianApproved = false;
   if (linkedChild) {
     const [shareConsent] = await db
       .select()
@@ -1195,9 +1205,7 @@ export async function enrollStudentInTeacherClass(
         ),
       )
       .limit(1);
-    if (shareConsent && !shareConsent.granted) {
-      guardianApproved = false;
-    }
+    guardianApproved = shareConsent?.granted === true;
   }
 
   const [enrollment] = await db
