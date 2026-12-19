@@ -12,9 +12,9 @@ Status: preparation only. No production secret, Cloud Run setting, database obje
 
 ## Important distinction: on-demand agents vs. 24/7 agents
 
-The current 27-agent registry is a set of specialist profiles executed on demand by an authenticated administrator. It is not a continuously running agent fleet. The worker implementation and infrastructure scripts are present on the feature branch, but no production worker, Scheduler job or recurring agent execution has been deployed or verified.
+The current 27-agent registry is a set of specialist profiles executed on demand by an authenticated administrator. It is not a continuously running agent fleet. The curriculum-review worker implementation and infrastructure scripts are present on the feature branch, but no production worker, Scheduler job or recurring agent execution has been deployed or verified. SAVIA also has a separate Command Center mission worker with its own queue/heartbeat schema (migrations 006–007), deployment guide and runtime identity; readiness for one worker does not establish readiness for the other.
 
-Do not activate Cloud Scheduler or deploy the worker until PR #13 has been reviewed, all five SQL migrations are applied in staging, least-privilege IAM is verified, Gemini smoke tests pass, budgets/alerts are configured and the admin heartbeat confirms stable operation. The queue implementation already includes idempotent task handling, bounded retries, lease expiry and terminal failure states; tenant-specific jobs are deliberately not enabled.
+Do not activate Cloud Scheduler or deploy the worker until PR #13 has been reviewed, curriculum-worker migrations 001–005 are applied in staging, least-privilege IAM is verified, Gemini smoke tests pass, budgets/alerts are configured and the admin heartbeat confirms stable operation. The queue implementation already includes idempotent task handling, bounded retries, lease expiry and terminal failure states; tenant-specific jobs are deliberately not enabled.
 
 ## Production activation gates
 
@@ -70,4 +70,5 @@ Do not activate Cloud Scheduler or deploy the worker until PR #13 has been revie
 - Privacy: background payloads and model context must contain published curriculum content only; no learner or parent data is permitted.
 - Runtime: private Cloud Run service, minimum one warm instance, Scheduler OIDC tick every minute. Continuous baseline cost must be budgeted.
 - Agent outputs are advisory and require human pedagogical review. No autonomous publication or student-level intervention is enabled.
-- The implementation is not live until the migration is applied, secrets and least-privilege IAM are configured, Cloud Run is deployed and Scheduler invocations plus task completions are observed.
+- The curriculum-review implementation is not live until migrations 001–005 are applied, its dedicated secrets and least-privilege IAM are configured, Cloud Run is deployed and Scheduler invocations plus task completions are observed.
+- The separate Command Center mission worker requires migrations 006–007, its own dedicated role/secrets/service account and the smoke tests in `infra/gcp/WORKER-DEPLOYMENT.md`.

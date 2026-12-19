@@ -1,6 +1,15 @@
 # SAVIA GCP background worker operations
 
-This runbook provisions the private worker infrastructure. All scripts default to dry-run mode.
+This runbook provisions the private curriculum-review agent worker described in `worker.ts`. All scripts default to dry-run mode.
+
+## Important: SAVIA has two distinct background workers
+
+Do not conflate these services or reuse their database roles, secrets, images or deployment scripts:
+
+- **Command Center mission worker**: executes administrator-approved BUILD / INTELLIGENCE missions from `command_center_jobs`; heartbeat registry is `command_center_workers`. Its schema is migrations `006_command_center_durable_jobs.sql` and `007_command_center_worker_heartbeats.sql`. Its dedicated deployment guide is `infra/gcp/WORKER-DEPLOYMENT.md`.
+- **Curriculum-review agent worker**: executes bounded recurring quality reviews and official-source monitoring from `agent_tasks`; its process is `worker.ts`. Its schema and role are migrations `001_agent_tasks.sql` through `005_unique_family_link_constraints.sql`.
+
+Each worker requires its own runtime identity and least-privilege database role. The Command Center worker's `savia_worker` role must not be reused by the curriculum worker's `savia_agent_worker` role. The services have separate operational lifecycles and smoke tests.
 
 ## Queue and authentication design
 
@@ -30,7 +39,7 @@ SAVIA uses the PostgreSQL `agent_tasks` table as the durable work queue and Clou
 
 ## One-time database migration
 
-Apply `migrations/001_agent_tasks.sql`, `migrations/002_agent_worker_least_privilege.sql`, `migrations/003_curriculum_provenance.sql` and `migrations/004_fail_closed_consent_provenance.sql` and `migrations/005_unique_family_link_constraints.sql` to the target database using the approved Cloud SQL connection path and a database administrator identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
+Apply migrations 001–005 for the curriculum-review agent worker, in numeric order, to the target database using the approved Cloud SQL connection path and a database administrator identity. Migrations 006–007 belong to the separate Command Center mission worker and are documented in `infra/gcp/WORKER-DEPLOYMENT.md`; apply those only when staging that service. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
 
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
@@ -71,10 +80,12 @@ Supply the migration administrator password through a secure prompt or approved 
 
 ## Service account boundaries
 
-Use separate service accounts and database identities:
+Use separate service accounts and database identities for each worker. The curriculum-review agent worker uses:
 - Worker runtime identity: read only the named Gemini API key and worker database password secrets; grant only the network/database connectivity permissions required by the existing SQL topology.
 - Worker database role: read only published lesson and referential provenance records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
-- Scheduler identity: no database or Gemini access; only `roles/run.invoker` on the worker Cloud Run service.
+- Scheduler identity for the curriculum-review worker: no database or Gemini access; only `roles/run.invoker` on that worker's Cloud Run service.
+
+The separate Command Center mission worker uses its own runtime service account, database role and Cloud Run service as specified in `infra/gcp/WORKER-DEPLOYMENT.md`. Never broaden either role to make the other worker function.
 
 The least-privilege IAM helper binds the runtime identity only to the two named secrets and grants the Scheduler identity `roles/run.invoker` only on the worker service. Review it in dry-run mode first:
 

@@ -48,11 +48,11 @@ Use **Validations** to record a sensitive operation requiring an independent dec
 
 ## Always-on background agents
 
-The background worker is a separate private Cloud Run service. It is not the same as the administrator-triggered, synchronous Command Center:
+The curriculum-review background worker is a separate private Cloud Run service. It is not the same as the administrator-triggered, synchronous Command Center. It is also distinct from the Command Center mission worker documented in `infra/gcp/WORKER-DEPLOYMENT.md`:
 - Cloud Scheduler calls the worker's `/internal/tick` endpoint every minute using OIDC.
 - Cloud Run must disable unauthenticated invocation; only the dedicated Scheduler service account receives `roles/run.invoker`.
 - A durable PostgreSQL `agent_tasks` queue provides idempotent scheduling, row-level claims, leases, retries and results.
 - The first recurring agents review published curriculum quality and snapshot curriculum coverage. They do not receive learner records and cannot publish changes.
 - Keep at least one Cloud Run instance warm for 24/7 availability. This has a continuous infrastructure cost.
 
-Follow `docs/ai-command-center/ALWAYS-ON-AGENT-FLEET.md` and `infra/gcp/README-OPERATIONS.md` for deployment and IAM requirements. Apply `infra/gcp/migrations/001_agent_tasks.sql` before deploying the worker. The scripts default to `DRY_RUN=1`; review their output before any cloud change.
+Follow `docs/ai-command-center/ALWAYS-ON-AGENT-FLEET.md` and `infra/gcp/README-OPERATIONS.md` for curriculum-worker deployment and IAM requirements. Apply migrations 001–005 before deploying that worker. The separate Command Center mission worker uses migrations 006–007 and its own deployment procedure. The scripts default to `DRY_RUN=1`; review their output before any cloud change.
