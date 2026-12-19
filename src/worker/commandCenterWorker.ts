@@ -58,6 +58,15 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function sanitizeWorkerError(error: unknown): string {
+  const message = error instanceof Error ? error.message : 'Unknown worker failure';
+  return message
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+    .replace(/(password|secret|token|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .slice(0, 300);
+}
+
 function assertSafeAgentOutput(result: {
   summary: string;
   deliverable: string;
@@ -174,7 +183,7 @@ async function runWorkerLoop() {
         await executeJob(job);
         console.info(JSON.stringify({ event: 'job.completed', workerId, jobId: job.id }));
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Unknown worker failure';
+        const message = sanitizeWorkerError(error);
         const delay = Math.min(300, 10 * 2 ** Math.max(0, job.attempts - 1));
         const outcome = await failCommandCenterJob(job.id, job.leaseToken!, message, delay);
         if (outcome === 'dead_letter') {
@@ -188,7 +197,7 @@ async function runWorkerLoop() {
         console.error(JSON.stringify({ event: 'job.failed', workerId, jobId: job.id, outcome, error: message.slice(0, 300) }));
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown queue failure';
+      const message = sanitizeWorkerError(error);
       console.error(JSON.stringify({ event: 'worker.loop_error', workerId, error: message.slice(0, 300) }));
       await sleep(Math.min(pollMs * 4, 15000));
     }
