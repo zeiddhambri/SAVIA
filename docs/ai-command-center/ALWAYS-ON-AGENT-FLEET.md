@@ -56,7 +56,7 @@ Official alignment claims must be backed by a referenced source, curriculum vers
 - Grant `roles/run.invoker` only to the dedicated Cloud Scheduler service account.
 - Runtime service account receives access only to the named Gemini and database secrets, plus the minimum database/network permissions.
 - Queue claims are transactional and use `SKIP LOCKED`; duplicate Scheduler invocations do not claim the same active task.
-- Expired leases can be reclaimed. Failures use bounded exponential backoff and stop after three attempts.
+- Expired leases can be reclaimed. Failures use bounded exponential backoff and stop after three attempts. Exhausted expired leases are marked failed. Worker instance IDs are unique and heartbeats distinguish a reachable queue database from a live worker.
 - Task payloads must be non-identifying. Results are recommendations, not publication instructions.
 - Keep a minimum of one Cloud Run instance for warm availability; cap maximum instances and batch size to bound cost.
 - Alert on repeated failures, oldest pending task age, model errors, missing secrets and unexpected task types.
