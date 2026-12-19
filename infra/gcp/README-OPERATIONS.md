@@ -97,7 +97,7 @@ The OIDC token audience must equal the worker service URL. Keep the Scheduler jo
 
 - Check Cloud Run logs for `worker_started` and `agent_task_failed`.
 - Confirm Scheduler reports successful invocations each minute.
-- Confirm `agent_tasks` receives one idempotent daily curriculum quality task and one daily coverage snapshot.
+- Confirm `agent_tasks` receives one idempotent daily curriculum quality task, one daily coverage snapshot and a fleet-health snapshot every six hours.
 - Confirm completed tasks contain only aggregate curriculum findings, not learner data.
 - Monitor queue age, retry count, failed tasks, 5xx rates, Gemini quota and billing.
 - If Gemini is unavailable, curriculum quality jobs retry at most three times and then fail visibly. The non-AI coverage snapshot remains independent.
