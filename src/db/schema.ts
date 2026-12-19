@@ -2,6 +2,7 @@ import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   integer,
+  index,
   jsonb,
   pgTable,
   serial,
@@ -320,6 +321,44 @@ export const auditLogs = pgTable('audit_logs', {
   details: text('details').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+/**
+ * Durable Command Center work queue. A separate Cloud Run worker claims jobs
+ * with expiring leases; the web process only enqueues and observes them.
+ */
+export const commandCenterJobs = pgTable('command_center_jobs', {
+  id: text('id').primaryKey(),
+  missionId: text('mission_id').notNull().unique(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  requestedByUserId: integer('requested_by_user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  team: text('team').notNull(),
+  agentId: text('agent_id').notNull(),
+  title: text('title').notNull(),
+  description: text('description').notNull(),
+  gradeCode: text('grade_code').notNull().default('CP'),
+  subjectCode: text('subject_code').notNull().default('all'),
+  status: text('status').notNull().default('queued'),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(3),
+  availableAt: timestamp('available_at').notNull().defaultNow(),
+  leaseToken: text('lease_token'),
+  leasedBy: text('leased_by'),
+  leaseExpiresAt: timestamp('lease_expires_at'),
+  lastError: text('last_error'),
+  resultJson: jsonb('result_json').$type<Record<string, unknown> | null>().default(null),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  startedAt: timestamp('started_at'),
+  completedAt: timestamp('completed_at'),
+  cancelledAt: timestamp('cancelled_at'),
+}, (table) => ({
+  readyQueueIdx: index('command_center_jobs_ready_idx')
+    .on(table.status, table.availableAt, table.createdAt),
+  leaseExpiryIdx: index('command_center_jobs_lease_idx')
+    .on(table.status, table.leaseExpiresAt),
+}));
 
 // 21. ChildLinks (gestion multi-enfants dans Espace Parents)
 export const parentChildren = pgTable('parent_children', {
