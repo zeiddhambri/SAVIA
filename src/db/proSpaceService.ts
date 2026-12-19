@@ -173,8 +173,8 @@ export async function getStudentTutorAccessState(studentUserId: number): Promise
   return {
     familyLinked: true,
     tutorAllowed: child.tutorAllowed === true,
-    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true),
-    dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true),
+    aiTutorConsent: consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true && row.consentSource === 'parent_action'),
+    dataProcessingConsent: consentRows.some((row) => row.scope === 'data_processing' && row.granted === true && row.consentSource === 'parent_action'),
   };
 }
 
@@ -512,6 +512,7 @@ async function ensureChildConsentsInitialized(parentUserId: number, childId: num
         childId,
         consentScope: def.scope,
         granted: def.defaultGranted,
+        consentSource: 'system_default',
         consentVersion: 'SAVIA-RGPD-TN-2026.1',
         grantedAt: def.defaultGranted ? new Date() : null,
       })
@@ -540,7 +541,7 @@ export async function canStudentUseAiTutor(studentUserId: number): Promise<boole
   if (!child) return false;
 
   const consentRows = await db
-    .select({ scope: parentalConsents.consentScope, granted: parentalConsents.granted })
+    .select({ scope: parentalConsents.consentScope, granted: parentalConsents.granted, consentSource: parentalConsents.consentSource })
     .from(parentalConsents)
     .where(and(
       eq(parentalConsents.parentUserId, child.parentUserId),
@@ -597,7 +598,7 @@ export async function createParentChildPro(
       .limit(1);
     if (targetClass) {
       const [shareConsent] = await db
-        .select({ granted: parentalConsents.granted })
+        .select({ granted: parentalConsents.granted, consentSource: parentalConsents.consentSource })
         .from(parentalConsents)
         .where(and(
           eq(parentalConsents.parentUserId, parentUserId),
@@ -614,7 +615,7 @@ export async function createParentChildPro(
           studentName: inserted.childName,
           gradeCode: inserted.gradeCode,
           enrollmentStatus: 'active',
-          guardianShareApproved: shareConsent?.granted === true,
+          guardianShareApproved: shareConsent?.granted === true && shareConsent?.consentSource === 'parent_action',
         })
         .onConflictDoNothing();
     }
@@ -748,7 +749,7 @@ export async function enrollChildInClassByInviteCode(
     )
     .limit(1);
 
-  const shareApproved = consent?.granted === true;
+  const shareApproved = consent?.granted === true && consent?.consentSource === 'parent_action';
 
   await db
     .insert(classEnrollments)
@@ -812,6 +813,7 @@ export async function updateParentConsentGranular(
       childId: child.id,
       consentScope: payload.scope,
       granted: payload.granted,
+      consentSource: 'parent_action',
       consentVersion: 'SAVIA-RGPD-TN-2026.1',
       grantedAt: payload.granted ? now : null,
       revokedAt: payload.granted ? null : now,
@@ -825,6 +827,7 @@ export async function updateParentConsentGranular(
       ],
       set: {
         granted: payload.granted,
+        consentSource: 'parent_action',
         grantedAt: payload.granted ? now : null,
         revokedAt: payload.granted ? null : now,
         updatedAt: now,
@@ -1118,7 +1121,7 @@ export async function getParentProDashboard(params: {
         scope: def.scope,
         label: def.label,
         description: def.description,
-        granted: row ? row.granted : def.defaultGranted,
+        granted: row ? row.granted && row.consentSource === 'parent_action' : def.defaultGranted,
         consentVersion: row?.consentVersion || 'SAVIA-RGPD-TN-2026.1',
         updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : new Date().toISOString(),
       };
@@ -1317,7 +1320,7 @@ export async function enrollStudentInTeacherClass(
         ),
       )
       .limit(1);
-    guardianApproved = shareConsent?.granted === true;
+    guardianApproved = shareConsent?.granted === true && shareConsent?.consentSource === 'parent_action';
   }
 
   const [enrollment] = await db
