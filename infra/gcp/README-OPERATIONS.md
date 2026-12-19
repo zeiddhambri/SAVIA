@@ -57,7 +57,7 @@ Supply the migration administrator password through a secure prompt or approved 
 
 Use separate service accounts and database identities:
 - Worker runtime identity: read only the named Gemini API key and worker database password secrets; grant only the network/database connectivity permissions required by the existing SQL topology.
-- Worker database role: read only published lesson records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
+- Worker database role: read only published lesson and referential provenance records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
 - Scheduler identity: no database or Gemini access; only `roles/run.invoker` on the worker Cloud Run service.
 
 The least-privilege IAM helper binds the runtime identity only to the two named secrets and grants the Scheduler identity `roles/run.invoker` only on the worker service. Review it in dry-run mode first:
