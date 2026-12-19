@@ -52,6 +52,9 @@ export function CommandCenter() {
   const [events, setEvents] = useState<CommandEvent[]>([]);
   const [apiError, setApiError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [missionTitle, setMissionTitle] = useState('');
+  const [missionDescription, setMissionDescription] = useState('');
+  const [missionAgent, setMissionAgent] = useState('strategist');
   const visibleAgents = agents.filter((agent) => team === 'ALL' || agent.team === team);
 
   const refreshEvents = async () => {
@@ -72,6 +75,32 @@ export function CommandCenter() {
   const approvalRequests = useMemo(() => events.filter((event) => event.action === 'approval.requested'), [events]);
   const decisions = useMemo(() => new Set(events.filter((event) => event.action === 'approval.decided').map((event) => event.targetId)), [events]);
   const pendingApprovals = approvalRequests.filter((event) => !decisions.has(event.targetId));
+
+  const createMission = async () => {
+    const selected = agents.find((agent) => agent.id === missionAgent);
+    if (!selected || missionTitle.trim().length < 4) {
+      setApiError('Saisis un titre de mission valide et sélectionne un agent.');
+      return;
+    }
+    const response = await authFetch('/api/admin/command-center/missions', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: missionTitle.trim(),
+        description: missionDescription.trim(),
+        agentId: selected.id,
+        team: selected.team,
+        priority: 'normal',
+      }),
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      setApiError(payload.error || 'La mission n’a pas pu être enregistrée.');
+      return;
+    }
+    setMissionTitle('');
+    setMissionDescription('');
+    await refreshEvents();
+  };
 
   const decideApproval = async (id: string, decision: 'approved' | 'rejected') => {
     const response = await authFetch('/api/admin/command-center/approvals/' + encodeURIComponent(id) + '/decision', {
@@ -132,7 +161,7 @@ export function CommandCenter() {
       {apiError && <div role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{apiError}</div>}
       {loading && <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Chargement des événements sécurisés…</div>}
 
-      {tab === 'missions' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-pro text-xl font-extrabold text-slate-900">Missions enregistrées</h2><p className="mb-4 mt-1 text-sm text-slate-500">Les missions sont persistées en base au statut brouillon. Leur exécution est volontairement désactivée.</p>{missions.length === 0 ? <EmptyState icon={Workflow} title="Aucune mission enregistrée" text="Les missions créées via l’API sécurisée apparaîtront ici."/> : <div className="space-y-3">{missions.map((event) => { const d=eventDetails(event); return <article key={event.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900">{String(d.title || event.targetId)}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">BROUILLON · NON EXÉCUTÉE</span></div><p className="mt-2 text-sm text-slate-600">{String(d.description || '')}</p><p className="mt-3 text-xs text-slate-400">Agent : {String(d.agentId || 'non défini')} · Équipe : {String(d.team || '—')} · {new Date(event.createdAt).toLocaleString()}</p></article>; })}</div>}</section>}
+      {tab === 'missions' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-pro text-xl font-extrabold text-slate-900">Missions enregistrées</h2><p className="mb-4 mt-1 text-sm text-slate-500">Les missions sont persistées en base au statut brouillon. Leur exécution est volontairement désactivée.</p><div className="mb-5 grid gap-3 rounded-xl border border-violet-100 bg-violet-50/40 p-4 md:grid-cols-2"><label className="text-xs font-bold text-slate-600">Titre de mission<input value={missionTitle} onChange={(e) => setMissionTitle(e.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal" placeholder="Ex. Audit des parcours CP"/></label><label className="text-xs font-bold text-slate-600">Agent responsable<select value={missionAgent} onChange={(e) => setMissionAgent(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal">{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} · {agent.team}</option>)}</select></label><label className="text-xs font-bold text-slate-600 md:col-span-2">Description<textarea value={missionDescription} onChange={(e) => setMissionDescription(e.target.value)} maxLength={2000} rows={2} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal" placeholder="Décris le résultat attendu. Aucun agent ne l’exécutera automatiquement."/></label><div className="md:col-span-2"><button onClick={() => void createMission()} disabled={missionTitle.trim().length < 4} className="rounded-lg bg-[#6256D9] px-4 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Enregistrer comme brouillon</button><span className="ml-3 text-xs text-slate-500">Enregistrement uniquement · exécution désactivée</span></div></div>{missions.length === 0 ? <EmptyState icon={Workflow} title="Aucune mission enregistrée" text="Les missions créées via l’API sécurisée apparaîtront ici."/> : <div className="space-y-3">{missions.map((event) => { const d=eventDetails(event); return <article key={event.id} className="rounded-xl border border-slate-200 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold text-slate-900">{String(d.title || event.targetId)}</h3><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">BROUILLON · NON EXÉCUTÉE</span></div><p className="mt-2 text-sm text-slate-600">{String(d.description || '')}</p><p className="mt-3 text-xs text-slate-400">Agent : {String(d.agentId || 'non défini')} · Équipe : {String(d.team || '—')} · {new Date(event.createdAt).toLocaleString()}</p></article>; })}</div>}</section>}
       {tab === 'approvals' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="font-pro text-xl font-extrabold text-slate-900">Validations humaines</h2><p className="mb-4 mt-1 text-sm text-slate-500">Une décision est journalisée. Elle ne déclenche jamais automatiquement la fusion, la migration ou le déploiement.</p>{pendingApprovals.length === 0 ? <EmptyState icon={LockKeyhole} title="Aucune validation en attente" text="Les demandes de validation apparaîtront ici."/> : <div className="space-y-3">{pendingApprovals.map((event) => { const d=eventDetails(event); return <article key={event.id} className="rounded-xl border border-amber-200 bg-amber-50/40 p-4"><h3 className="font-bold text-slate-900">{String(d.title || event.targetId)}</h3><p className="mt-2 text-sm text-slate-600">{String(d.description || '')}</p><p className="mt-2 text-xs text-slate-500">Type : {String(d.actionType || '—')} · Référence : {String(d.targetRef || '—')}</p><div className="mt-4 flex gap-2"><button onClick={() => void decideApproval(event.targetId,'approved')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">Approuver</button><button onClick={() => void decideApproval(event.targetId,'rejected')} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700">Rejeter</button></div></article>; })}</div>}</section>}
       {tab === 'activity' && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-pro text-xl font-extrabold text-slate-900">Journal d’activité</h2><button onClick={() => void refreshEvents()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Actualiser</button></div>{events.length === 0 ? <EmptyState icon={Clock3} title="Aucun événement enregistré" text="Les opérations du Command Center apparaîtront ici."/> : <div className="mt-4 divide-y divide-slate-100">{events.map((event) => <div key={event.id} className="py-3"><div className="flex flex-wrap justify-between gap-2"><span className="text-sm font-bold text-slate-800">{event.action}</span><span className="text-xs text-slate-400">{new Date(event.createdAt).toLocaleString()}</span></div><p className="mt-1 text-xs text-slate-500">Référence : {event.targetId} · Administrateur ID : {event.actorUserId ?? '—'}</p></div>)}</div>}</section>}
 
