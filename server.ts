@@ -2393,6 +2393,7 @@ app.post('/api/admin/command-center/approvals/:id/decision', requireAuth, async 
     const events = await listCommandCenterEvents(200);
     const request = events.find((event) => event.targetId === req.params.id && event.action === 'approval.requested');
     if (!request) { res.status(404).json({ error: 'Demande de validation introuvable.' }); return; }
+    if (request.actorUserId === adminUser.id) { res.status(403).json({ error: 'Une autre personne administratrice doit valider cette demande.' }); return; }
     if (events.some((event) => event.targetId === req.params.id && event.action === 'approval.decided')) {
       res.status(409).json({ error: 'Cette demande a déjà fait l’objet d’une décision.' }); return;
     }
