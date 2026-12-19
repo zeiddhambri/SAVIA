@@ -2389,6 +2389,7 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
     await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.started', targetId: req.params.id, details: { agentId: profile.id, executionMode: 'text-only', toolsEnabled: false } });
     try {
       const result = await runCommandCenterAgent(ai, profile, { title: details.title, description: details.description });
+      await logAiUsage({ userId: adminUser.id, endpoint: 'command_center', modelName: 'gemini-4-hydrogen', inputLengthChars: details.title.length + details.description.length, outputLengthChars: result.summary.length + result.deliverable.length + result.assumptions.join(' ').length + result.risks.join(' ').length + result.nextActions.join(' ').length });
       const event = await recordCommandCenterEvent({ actorUserId: adminUser.id, action: 'mission.completed', targetId: req.params.id, details: { agentId: profile.id, result, executionMode: 'text-only', toolsEnabled: false } });
       res.json({ result, event, executionMode: 'text-only' });
     } catch (error: unknown) {
