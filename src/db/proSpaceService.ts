@@ -83,7 +83,7 @@ export function classifyCompetencyState(params: {
   return 'in_progress';
 }
 
-const CONSENT_DEFINITIONS: Array<{
+export const CONSENT_DEFINITIONS: Array<{
   scope: ConsentScope;
   label: string;
   description: string;
@@ -94,7 +94,7 @@ const CONSENT_DEFINITIONS: Array<{
     label: 'Suivi pédagogique familial',
     description:
       'Autorise l’enregistrement des compétences, exercices et évaluations de l’enfant pour générer ses rapports parents.',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'ai_tutor',
@@ -490,7 +490,7 @@ export async function createParentChildPro(
       weeklyGoalMinutes: Math.max(30, Math.min(900, payload.weeklyGoalMinutes ?? 150)),
       weeklyMinutes: 0,
       averageScore: 0,
-      tutorAllowed: true,
+      tutorAllowed: false,
       familyLinkCode,
     })
     .returning();
