@@ -2441,6 +2441,15 @@ app.post('/api/admin/command-center/missions/:id/queue', requireAuth, async (req
 
     const existingJob = await getCommandCenterJobByMission(req.params.id);
     if (existingJob) {
+      const queuedEventExists = events.some((event) => event.targetId === req.params.id && event.action === 'mission.queued');
+      if (!queuedEventExists) {
+        await recordCommandCenterEvent({
+          actorUserId: adminUser.id,
+          action: 'mission.queued',
+          targetId: req.params.id,
+          details: { jobId: existingJob.id, workerExecution: true, status: existingJob.status, reconciled: true },
+        });
+      }
       res.status(200).json({ job: existingJob, created: false, workerExecution: true });
       return;
     }
