@@ -75,7 +75,7 @@ Official alignment claims must be backed by a referenced source, curriculum vers
 
 ## Cost model
 
-The worker's minimum-one-instance setting creates a continuous Cloud Run baseline cost. Gemini spend is bounded by one curriculum-quality review per day, a bounded lesson sample and a maximum three-attempt retry policy. The coverage snapshot and fleet monitor do not call Gemini. Completed and failed task rows are retained for 60 days. Before production activation, configure Google Cloud budgets, Gemini quotas and alerting. Revisit min-instance settings if the required availability target does not justify the always-warm cost.
+The worker's minimum-one-instance setting creates a continuous Cloud Run baseline cost. Gemini spend is bounded by one curriculum-quality review per day, a bounded sample of up to twelve published lessons and a maximum three-attempt retry policy. The coverage snapshot and fleet monitor do not call Gemini. Completed and failed task rows are retained for 60 days. Before production activation, configure Google Cloud budgets, Gemini quotas and alerting. Revisit min-instance settings if the required availability target does not justify the always-warm cost.
 
 ## Current implementation boundary
 
