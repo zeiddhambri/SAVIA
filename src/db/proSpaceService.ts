@@ -94,14 +94,14 @@ const CONSENT_DEFINITIONS: Array<{
     label: 'Suivi pédagogique familial',
     description:
       'Autorise l’enregistrement des compétences, exercices et évaluations de l’enfant pour générer ses rapports parents.',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'ai_tutor',
     label: 'Accompagnement SAVIA IA supervisé',
     description:
       'Autorise l’élève à utiliser le tuteur IA avec filtrage mineurs et remontée uniquement agrégée (jamais les messages bruts).',
-    defaultGranted: true,
+    defaultGranted: false,
   },
   {
     scope: 'teacher_sharing',
@@ -115,7 +115,7 @@ const CONSENT_DEFINITIONS: Array<{
     label: 'Protection des données mineurs (Tunisie & RGPD)',
     description:
       'Consentement parental vérifiable requis pour la conservation sécurisée des données scolaires (révocable à tout moment).',
-    defaultGranted: true,
+    defaultGranted: false,
   },
 ];
 
