@@ -20,8 +20,8 @@ async function check(name, path, validate) {
 }
 console.log('SAVIA POC preflight — ' + baseUrl);
 await check('API health', '/api/health', (body) => body && body.ok === true);
-await check('AEFE curriculum catalogue (CP / français)', '/api/pedagogy/catalog?gradeCode=CP&subjectCode=francais', (body) => body && typeof body === 'object');
-await check('Gamification public preview', '/api/gamification/dashboard?gradeCode=CP', (body) => body && typeof body === 'object');
+await check('AEFE curriculum catalogue (CP / français)', '/api/pedagogy/catalog?gradeCode=CP&subjectCode=francais', (body) => Array.isArray(body?.referentials) && Array.isArray(body?.lessons) && body.lessons.length > 0);
+await check('Gamification public preview', '/api/gamification/dashboard?gradeCode=CP', (body) => Array.isArray(body?.worlds) && body.worlds.length > 0);
 const ai = await check('Gemini key configured', '/api/ai/status', (body) => body && body.configured === true);
 if (liveAi && !ai.ok) results.push({ name: 'Live AI calls', ok: false, detail: 'Skipped: GEMINI_API_KEY is not configured.' });
 if (liveAi && ai.ok) {
