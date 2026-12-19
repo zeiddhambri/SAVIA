@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { sql } from 'drizzle-orm';
 import {
@@ -13,26 +14,11 @@ import { createPool, db } from '../src/db/index.ts';
 import { agentTasks } from '../src/db/schema.ts';
 
 before(async () => {
-  await db.execute(sql`CREATE TABLE IF NOT EXISTS agent_tasks (
-    id SERIAL PRIMARY KEY,
-    dedupe_key TEXT NOT NULL UNIQUE,
-    task_type TEXT NOT NULL,
-    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
-    status TEXT NOT NULL DEFAULT 'pending',
-    attempts INTEGER NOT NULL DEFAULT 0,
-    max_attempts INTEGER NOT NULL DEFAULT 3,
-    available_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    lease_expires_at TIMESTAMP,
-    locked_by TEXT,
-    last_error TEXT,
-    result_json JSONB,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    CONSTRAINT agent_tasks_status_check CHECK (status IN ('pending', 'processing', 'completed', 'failed')),
-    CONSTRAINT agent_tasks_attempts_check CHECK (attempts >= 0 AND max_attempts > 0)
-  )`);
-  await db.execute(sql`CREATE INDEX IF NOT EXISTS agent_tasks_claim_idx
-    ON agent_tasks (status, available_at, lease_expires_at, id)`);
+  const migration = readFileSync(
+    new URL('../infra/gcp/migrations/001_agent_tasks.sql', import.meta.url),
+    'utf8',
+  );
+  await db.execute(sql.raw(migration));
   await db.delete(agentTasks);
 });
 
