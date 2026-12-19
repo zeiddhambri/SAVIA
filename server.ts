@@ -196,13 +196,12 @@ app.get('/api/account/me', requireAuth, async (req: AuthRequest, res) => {
 app.patch('/api/account/profile', requireAuth, async (req: AuthRequest, res) => {
   try {
     const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
-    const { role, gradeCode, displayName, parentalConsentVerified, weeklyGoalMinutes, specialties } =
-      req.body || {};
+    // Parental consent is a protected verification state: never accept it from a self-service profile payload.
+    const { role, gradeCode, displayName, weeklyGoalMinutes, specialties } = req.body || {};
     await updateUserRoleAndGrade(user.id, {
       role,
       gradeCode,
       displayName,
-      parentalConsentVerified,
       weeklyGoalMinutes,
       specialties,
     });
