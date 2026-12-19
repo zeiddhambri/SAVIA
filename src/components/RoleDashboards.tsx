@@ -23,6 +23,7 @@ import { AdminPedagogyStudio } from './AdminPedagogyStudio.tsx';
 import { AdminCommercialDashboard } from './AdminCommercialDashboard.tsx';
 import { ParentProDashboard } from './ParentProDashboard.tsx';
 import { TeacherProDashboard } from './TeacherProDashboard.tsx';
+import { StudentAdventurePanel } from './StudentAdventurePanel.tsx';
 
 interface RoleDashboardsProps {
   mode: 'student' | 'parent' | 'teacher' | 'content_manager' | 'admin';
@@ -426,122 +427,14 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
 
             {(studentSection === 'overview' || studentSection === 'progress') && (
               <>
-                {/* Middle 2-Column Hero Cards matching the photo */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-                  {/* Left: Mint Circular Progress Ring + Continue CTA */}
-                  <div className="md:col-span-7 p-6 rounded-[24px] bg-white border border-[#6256D9]/15 shadow-sm flex items-center gap-5">
-                    <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
-                      <svg className="w-28 h-28 -rotate-90" viewBox="0 0 100 100">
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r={ringRadius}
-                          stroke="#E8F6F2"
-                          strokeWidth="10"
-                          fill="none"
-                        />
-                        <circle
-                          cx="50"
-                          cy="50"
-                          r={ringRadius}
-                          stroke="#46C7A5"
-                          strokeWidth="10"
-                          strokeLinecap="round"
-                          fill="none"
-                          strokeDasharray={ringCircumference}
-                          strokeDashoffset={ringOffset}
-                        />
-                      </svg>
-                      <span className="absolute font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
-                        {masteryAvg}%
-                      </span>
-                    </div>
-
-                    <div className="space-y-3 min-w-0">
-                      <div>
-                        <p className="text-xs font-bold text-[#6256D9]">
-                          Mon parcours · {recommendedChapter.gradeCode}
-                        </p>
-                        <h2 className="font-display font-bold text-lg text-[#1E1B3A] leading-snug">
-                          {recommendedChapter.title}
-                        </h2>
-                      </div>
-                      <button
-                        onClick={() => onOpenChapter(recommendedChapter.slug)}
-                        className="px-5 py-2.5 rounded-full bg-[#6256D9] hover:bg-[#5146c4] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        Continuer <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Right: Golden Celebration Card matching "Bravo ! +50 pts" */}
-                  <div className="md:col-span-5 p-6 rounded-[24px] bg-gradient-to-br from-[#FFF3D6] to-[#FFE19C] border border-[#FFB84D]/50 flex items-center justify-between gap-4">
-                    <div>
-                      <p className="font-display font-bold text-2xl text-[#1E1B3A]">Bravo !</p>
-                      <p className="font-display font-bold text-lg text-[#B56900] font-mono-num">
-                        +{sp?.xpPoints ?? 50} pts
-                      </p>
-                      <p className="text-xs text-[#1E1B3A]/75 mt-1 font-semibold">
-                        Niveau {sp?.levelNumber ?? 1} · {sp?.weeklyDoneMinutes ?? 0}/{sp?.weeklyGoalMinutes ?? 150} min
-                      </p>
-                    </div>
-                    <div className="w-16 h-16 rounded-2xl bg-white/75 flex items-center justify-center shrink-0 shadow-sm">
-                      <Trophy className="w-9 h-9 text-[#FFB84D]" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom 4 Pastel KPI Cards matching the photo */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div className="p-4 rounded-[20px] bg-[#EEF0FF] border border-[#6256D9]/15 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
-                      <BookOpen className="w-5 h-5 text-[#6256D9]" />
-                    </div>
-                    <div>
-                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
-                        {COMPLETE_CHAPTERS.length}
-                      </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.lessons}</p>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-[20px] bg-[#E8F9F3] border border-[#46C7A5]/25 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="w-5 h-5 text-[#46C7A5]" />
-                    </div>
-                    <div>
-                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
-                        {account.progress.reduce((acc, p) => acc + p.attemptsCount, 0)}
-                      </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.practice}</p>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-[20px] bg-[#FFF5DF] border border-[#FFB84D]/35 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
-                      <Star className="w-5 h-5 text-[#FFB84D]" />
-                    </div>
-                    <div>
-                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
-                        {unlockedBadgesCount}
-                      </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.reward}</p>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-[20px] bg-[#FFEBEF] border border-[#FF7185]/30 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0">
-                      <Flame className="w-5 h-5 text-[#FF7185]" />
-                    </div>
-                    <div>
-                      <p className="font-display font-bold text-xl text-[#1E1B3A] font-mono-num">
-                        {sp?.streakDays ?? 1} j
-                      </p>
-                      <p className="text-xs font-semibold text-[#1E1B3A]/75">{tierKpiLabels.streak}</p>
-                    </div>
-                  </div>
-                </div>
+                <StudentAdventurePanel
+                  account={account}
+                  gradeCode={currentGrade}
+                  tierName={activeTier.name}
+                  recommendedChapter={recommendedChapter}
+                  onOpenChapter={onOpenChapter}
+                  onOpenTutor={onOpenTutor}
+                />
 
                 {/* Progress by competency */}
                 <div className="p-6 rounded-[24px] bg-white border border-[#6256D9]/15 space-y-4">
