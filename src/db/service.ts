@@ -11,6 +11,7 @@ import {
   learningProgress,
   learningResources,
   parentChildren,
+  parentalConsents,
   parentProfiles,
   payments,
   schools,
@@ -515,12 +516,65 @@ export async function addParentChild(
 
 export async function toggleChildTutorPermission(parentUserId: number, childId: number, tutorAllowed: boolean) {
   try {
-    const [updated] = await db
-      .update(parentChildren)
-      .set({ tutorAllowed })
-      .where(and(eq(parentChildren.id, childId), eq(parentChildren.parentUserId, parentUserId)))
-      .returning();
-    return updated;
+    return await db.transaction(async (tx) => {
+      const [child] = await tx
+        .select({ id: parentChildren.id, childName: parentChildren.childName })
+        .from(parentChildren)
+        .where(and(eq(parentChildren.id, childId), eq(parentChildren.parentUserId, parentUserId)))
+        .limit(1);
+
+      if (!child) {
+        throw new Error('Enfant introuvable dans votre espace familial.');
+      }
+
+      const now = new Date();
+      const [updated] = await tx
+        .update(parentChildren)
+        .set({ tutorAllowed })
+        .where(and(eq(parentChildren.id, childId), eq(parentChildren.parentUserId, parentUserId)))
+        .returning();
+
+      // This legacy parent toggle is itself an authenticated, ownership-checked
+      // parent action. Keep the granular consent ledger authoritative and in
+      // sync; data_processing consent remains a separate mandatory gate.
+      await tx
+        .insert(parentalConsents)
+        .values({
+          parentUserId,
+          childId,
+          consentScope: 'ai_tutor',
+          granted: tutorAllowed,
+          consentSource: 'parent_action',
+          consentVersion: 'SAVIA-RGPD-TN-2026.1',
+          grantedAt: tutorAllowed ? now : null,
+          revokedAt: tutorAllowed ? null : now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [
+            parentalConsents.parentUserId,
+            parentalConsents.childId,
+            parentalConsents.consentScope,
+          ],
+          set: {
+            granted: tutorAllowed,
+            consentSource: 'parent_action',
+            grantedAt: tutorAllowed ? now : null,
+            revokedAt: tutorAllowed ? null : now,
+            updatedAt: now,
+          },
+        });
+
+      await tx.insert(auditLogs).values({
+        actorUserId: parentUserId,
+        action: 'PARENTAL_CONSENT_UPDATED',
+        targetType: 'parental_consents',
+        targetId: `${childId}:ai_tutor`,
+        details: `Consentement « ai_tutor » ${tutorAllowed ? 'accordé' : 'révoqué'} pour ${child.childName} via le réglage parental historique.`,
+      });
+
+      return updated;
+    });
   } catch (error) {
     console.error('Failed to update child permission:', error);
     throw new Error('Impossible de modifier l’autorisation.', { cause: error });
