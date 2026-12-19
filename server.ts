@@ -1210,9 +1210,7 @@ app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
     cycle,
     subjectName,
     chapterTitle,
-    chapterSummary,
     companionGender,
-    mistakePatterns,
     studentFirstName,
     notUnderstood,
     requestedDifficulty,
@@ -1275,14 +1273,10 @@ app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
       cycle: typeof cycle === 'string' && cycle ? cycle : 'primaire',
       subjectName: typeof subjectName === 'string' && subjectName ? subjectName : 'Programme scolaire',
       chapterTitle: typeof chapterTitle === 'string' && chapterTitle ? chapterTitle : 'Accompagnement général',
-      chapterSummary: typeof chapterSummary === 'string' ? chapterSummary : '',
       companionGender: safeGender,
       studentFirstName: typeof studentFirstName === 'string' ? studentFirstName : user?.displayName,
       notUnderstood: Boolean(notUnderstood),
       requestedDifficulty: safeDifficulty,
-      mistakePatterns: Array.isArray(mistakePatterns)
-        ? mistakePatterns.filter((m): m is string => typeof m === 'string').slice(0, 5)
-        : [],
     });
 
     await logAiUsage({
