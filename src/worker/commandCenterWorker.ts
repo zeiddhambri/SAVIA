@@ -88,7 +88,7 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
   };
 
   const result = profile.id === 'commander'
-    ? await runCommandCenterTeam(ai, job.team, mission)
+    ? await runCommandCenterTeam(ai, job.team as 'BUILD' | 'INTELLIGENCE', mission)
     : await runCommandCenterAgent(ai, profile, mission);
 
   assertSafeAgentOutput(result);
@@ -110,7 +110,7 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
   try {
     await logAiUsage({
       userId: job.requestedByUserId,
-      endpoint: 'command_center_worker',
+      endpoint: 'command_center',
       modelName: 'gemini-4-hydrogen',
       inputLengthChars: result.usage?.inputChars ?? job.title.length + job.description.length,
       outputLengthChars: result.usage?.outputChars ?? result.summary.length + result.deliverable.length,
