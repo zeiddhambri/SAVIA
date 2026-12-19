@@ -880,15 +880,27 @@ export async function getParentProDashboard(params: {
     .where(eq(parentChildren.parentUserId, params.parentUserId))
     .orderBy(asc(parentChildren.createdAt));
 
-  // Ensure familyLinkCode exists on older rows
+  // Backfill legacy family codes with cryptographically secure randomness.
+  // The conditional update prevents concurrent dashboard loads from replacing
+  // a code that another request has already assigned.
   for (const ch of childrenRows) {
     if (!ch.familyLinkCode) {
-      const code = `FAM-${ch.id}${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-      await db
+      const code = `FAM-${ch.id}-${randomBytes(4).toString('hex').toUpperCase()}`;
+      const [updated] = await db
         .update(parentChildren)
         .set({ familyLinkCode: code })
-        .where(eq(parentChildren.id, ch.id));
-      ch.familyLinkCode = code;
+        .where(and(eq(parentChildren.id, ch.id), isNull(parentChildren.familyLinkCode)))
+        .returning({ familyLinkCode: parentChildren.familyLinkCode });
+      if (updated?.familyLinkCode) {
+        ch.familyLinkCode = updated.familyLinkCode;
+      } else {
+        const [current] = await db
+          .select({ familyLinkCode: parentChildren.familyLinkCode })
+          .from(parentChildren)
+          .where(eq(parentChildren.id, ch.id))
+          .limit(1);
+        ch.familyLinkCode = current?.familyLinkCode ?? null;
+      }
     }
   }
 
