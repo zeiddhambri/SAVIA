@@ -2377,7 +2377,6 @@ app.post('/api/admin/command-center/missions/:id/run', requireAuth, async (req: 
     const created = events.find((event) => event.targetId === req.params.id && event.action === 'mission.created');
     if (!created) { res.status(404).json({ error: 'Mission introuvable.' }); return; }
     const details = JSON.parse(created.details) as { title?: unknown; description?: unknown; agentId?: unknown; team?: unknown; executionEnabled?: unknown };
-    if (created.actorUserId !== adminUser.id) { res.status(403).json({ error: 'Seul le créateur de la mission peut lancer cette première version.' }); return; }
     if (details.executionEnabled !== false) { res.status(400).json({ error: 'Configuration de mission non autorisée.' }); return; }
     const profile = typeof details.agentId === 'string' ? COMMAND_CENTER_AGENTS[details.agentId] : undefined;
     if (!profile || profile.team !== details.team) { res.status(400).json({ error: 'Agent ou équipe non autorisé.' }); return; }
