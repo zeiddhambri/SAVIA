@@ -4,6 +4,9 @@ import { sql } from 'drizzle-orm';
 import {
   claimNextAgentTask,
   enqueueScheduledAgentTasks,
+  getAgentTaskQueueSnapshot,
+  getLatestWorkerHeartbeat,
+  recordWorkerHeartbeat,
 } from '../src/db/agentWorkerService.ts';
 import { createPool, db } from '../src/db/index.ts';
 import { agentTasks } from '../src/db/schema.ts';
@@ -101,4 +104,18 @@ test('expired leases at the retry limit become terminal failures', async () => {
   const [row] = await db.select().from(agentTasks);
   assert.equal(row.status, 'failed');
   assert.equal(row.lockedBy, null);
+});
+
+test('worker heartbeats are upserted and excluded from business task counts', async () => {
+  await db.delete(agentTasks);
+  await recordWorkerHeartbeat('worker-instance-test');
+  await recordWorkerHeartbeat('worker-instance-test');
+
+  const rows = await db.select().from(agentTasks);
+  assert.equal(rows.length, 1);
+  const heartbeat = await getLatestWorkerHeartbeat();
+  assert.equal(heartbeat?.isFresh, true);
+
+  const queue = await getAgentTaskQueueSnapshot();
+  assert.equal(queue.counts['completed'], undefined);
 });
