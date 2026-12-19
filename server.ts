@@ -2510,8 +2510,16 @@ app.post('/api/admin/command-center/jobs/:id/cancel', requireAuth, async (req: A
   try {
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
     if (!adminUser) return;
+    const job = await getCommandCenterJob(req.params.id);
+    if (!job) { res.status(404).json({ error: 'Tâche introuvable.' }); return; }
     const cancelled = await cancelCommandCenterJob(req.params.id);
-    if (!cancelled) { res.status(409).json({ error: 'La tâche est déjà terminée, annulée ou introuvable.' }); return; }
+    if (!cancelled) { res.status(409).json({ error: 'La tâche est déjà terminée ou annulée.' }); return; }
+    await recordCommandCenterEvent({
+      actorUserId: adminUser.id,
+      action: 'mission.cancelled',
+      targetId: job.missionId,
+      details: { jobId: job.id, agentId: job.agentId, executionMode: 'durable-worker' },
+    });
     res.json({ cancelled: true });
   } catch (error: unknown) {
     console.error('Command Center job cancellation error:', error);
