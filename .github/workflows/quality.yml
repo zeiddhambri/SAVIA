@@ -31,6 +31,7 @@ jobs:
       SQL_USER: savia
       SQL_PASSWORD: savia_test
       SQL_DB_NAME: savia_test
+      SAVIA_TEST_DATABASE: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
