@@ -2339,7 +2339,7 @@ app.get('/api/admin/monitoring', requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// SAVIA Command Center: admin-only records. Agent execution remains disabled.
+// SAVIA Command Center: admin-only mission records and bounded Gemini execution.
 app.get('/api/admin/command-center', requireAuth, async (req: AuthRequest, res) => {
   try {
     const adminUser = await requireRole(req, res, ['admin'], 'Accès strictement réservé aux administrateurs SAVIA.');
