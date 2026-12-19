@@ -1,6 +1,6 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
-import * as dotenv from 'dotenv';
+import 'dotenv/config';
 import { GoogleGenAI } from '@google/genai';
 import {
   claimNextAgentTask,
@@ -12,8 +12,6 @@ import {
   getPublishedCurriculumSample,
   type AgentTask,
 } from './src/db/agentWorkerService.ts';
-
-dotenv.config();
 
 const app = express();
 app.use(express.json({ limit: '64kb' }));
@@ -56,7 +54,7 @@ async function runCurriculumQualityAgent(task: AgentTask): Promise<Record<string
       'N’invente pas de référentiel. Signale toute correspondance officielle qui nécessiterait une vérification humaine.',
       'Aucune donnée personnelle d’élève n’est fournie ni autorisée.',
       'Réponds en JSON strict avec summary, findings (array), priorities (array), humanReviewRequired (boolean).',
-    ].join('\\n'),
+    ].join('\n'),
     input: `Audit quotidien du catalogue pédagogique publié. Analyse cet échantillon anonymisé de contenus de cours :\\n${JSON.stringify(lessons)}\\nRetourne des constats précis, cite les titres de leçons concernés et distingue les défauts certains des hypothèses.`,
     response_format: { type: 'text', mime_type: 'application/json' },
   });
