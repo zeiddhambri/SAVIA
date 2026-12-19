@@ -466,6 +466,33 @@ async function ensureChildConsentsInitialized(parentUserId: number, childId: num
   }
 }
 
+/**
+ * Server-side authorization gate for the learner AI tutor.
+ * A learner must be linked to a family child record and have both required
+ * granular consents explicitly granted; UI flags alone are never sufficient.
+ */
+export async function canStudentUseAiTutor(studentUserId: number): Promise<boolean> {
+  const [child] = await db
+    .select({ id: parentChildren.id, parentUserId: parentChildren.parentUserId, tutorAllowed: parentChildren.tutorAllowed })
+    .from(parentChildren)
+    .where(eq(parentChildren.linkedStudentUserId, studentUserId))
+    .limit(1);
+
+  if (!child || !child.tutorAllowed) return false;
+
+  const consentRows = await db
+    .select({ scope: parentalConsents.consentScope, granted: parentalConsents.granted })
+    .from(parentalConsents)
+    .where(and(
+      eq(parentalConsents.parentUserId, child.parentUserId),
+      eq(parentalConsents.childId, child.id),
+      inArray(parentalConsents.consentScope, ['ai_tutor', 'data_processing']),
+    ));
+
+  return consentRows.some((row) => row.scope === 'ai_tutor' && row.granted === true)
+    && consentRows.some((row) => row.scope === 'data_processing' && row.granted === true);
+}
+
 export async function createParentChildPro(
   parentUserId: number,
   actorRole: string,
