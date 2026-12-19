@@ -137,6 +137,11 @@ export async function getPublishedCurriculumSample(limit = 30) {
     competencies: pedagogicalLessons.competenciesJson,
     prerequisites: pedagogicalLessons.prerequisitesJson,
     levelExplanation: pedagogicalLessons.levelExplanation,
+    illustratedExample: pedagogicalLessons.illustratedExampleJson,
+    interactiveActivity: pedagogicalLessons.interactiveActivityJson,
+    detailedCorrection: pedagogicalLessons.detailedCorrectionJson,
+    finalEvaluation: pedagogicalLessons.finalEvaluationJson,
+    masterySummary: pedagogicalLessons.masterySummaryJson,
     tunisiaAdaptationNote: pedagogicalLessons.tunisiaAdaptationNote,
   }).from(pedagogicalLessons)
     .where(eq(pedagogicalLessons.publicationStatus, 'published'))
