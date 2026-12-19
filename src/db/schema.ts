@@ -704,7 +704,8 @@ export const parentalConsents = pgTable(
       .notNull(),
     childId: integer('child_id').references(() => parentChildren.id, { onDelete: 'cascade' }),
     consentScope: text('consent_scope').notNull(), // 'pedagogical_tracking' | 'ai_tutor' | 'teacher_sharing' | 'data_processing'
-    granted: boolean('granted').notNull().default(true),
+    granted: boolean('granted').notNull().default(false),
+    consentSource: text('consent_source').notNull().default('legacy_unknown'), // legacy_unknown | system_default | parent_action
     consentVersion: text('consent_version').notNull().default('SAVIA-RGPD-TN-2026.1'),
     guardianDeclaration: text('guardian_declaration')
       .notNull()
