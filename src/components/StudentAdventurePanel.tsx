@@ -45,16 +45,19 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
   const profile = account.studentProfile;
   const [gameStats, setGameStats] = useState<GamificationDashboardData | null>(null);
   const [gameStatsLoaded, setGameStatsLoaded] = useState(false);
+  const [gameStatsError, setGameStatsError] = useState(false);
   useEffect(() => {
     let active = true;
     setGameStatsLoaded(false);
+    setGameStats(null);
+    setGameStatsError(false);
     authFetch('/api/gamification/dashboard?gradeCode=' + encodeURIComponent(gradeCode))
       .then(async (response) => {
         if (!response.ok) throw new Error('Gamification data unavailable');
         return (await response.json()) as GamificationDashboardData;
       })
       .then((data) => { if (active) setGameStats(data); })
-      .catch(() => { if (active) setGameStats(null); })
+      .catch(() => { if (active) { setGameStats(null); setGameStatsError(true); } })
       .finally(() => { if (active) setGameStatsLoaded(true); });
     return () => { active = false; };
   }, [gradeCode]);
@@ -176,6 +179,8 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
         </div>
         {!gameStatsLoaded ? (
           <p className="text-sm text-[#1E1B3A]/60">Préparation de tes missions…</p>
+        ) : gameStatsError ? (
+          <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">Tes missions ne sont pas disponibles pour le moment. Réessaie dans quelques instants.</p>
         ) : !gameStats?.dailyMissions?.length ? (
           <p className="rounded-xl bg-[#FAF9FE] p-4 text-sm text-[#1E1B3A]/65">Tes prochaines missions apparaîtront ici. En attendant, commence une leçon pour faire progresser ton aventure.</p>
         ) : (
@@ -218,6 +223,8 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
         </div>
         {!gameStatsLoaded ? (
           <p className="text-sm text-[#5D4720]/70">Chargement de ta collection…</p>
+        ) : gameStatsError ? (
+          <p className="text-sm text-amber-800">Ta collection n’a pas pu être chargée pour le moment.</p>
         ) : !gameStats?.badges?.length ? (
           <p className="text-sm text-[#5D4720]/70">Tes premiers badges se débloqueront au fil de tes apprentissages.</p>
         ) : (
