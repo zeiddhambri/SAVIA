@@ -1116,10 +1116,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="md:col-span-5 grid grid-cols-2 gap-3 text-xs font-bold text-[#1E1B3A]/80">
             <button
-              onClick={() => {
-                const el = document.getElementById('meet-savi');
-                if (el) el.scrollIntoView({ behavior: 'smooth' });
-              }}
+              onClick={() => onNavigate('marketing')}
               className="text-left hover:text-[#6256D9] cursor-pointer"
             >
               {t.footerAbout}
@@ -1132,6 +1129,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </button>
             <button onClick={() => onNavigate('parent')} className="text-left hover:text-[#6256D9] cursor-pointer">
               {t.footerParents}
+            </button>
+            <button onClick={() => onNavigate('blog')} className="text-left hover:text-[#6256D9] cursor-pointer">
+              {t.navBlog}
             </button>
             <button onClick={() => onNavigate('privacy')} className="text-left hover:text-[#6256D9] cursor-pointer">
               {t.footerPrivacy}

@@ -20,6 +20,7 @@ import type { AccountBundle, CompanionGender } from '../types/savia.ts';
 import { authFetch } from '../lib/firebase.ts';
 import { SaviaLogo, SaviaMascot, SaviIllustration } from './SaviaBrand.tsx';
 import { AdminPedagogyStudio } from './AdminPedagogyStudio.tsx';
+import { AdminCommercialDashboard } from './AdminCommercialDashboard.tsx';
 import { ParentProDashboard } from './ParentProDashboard.tsx';
 import { TeacherProDashboard } from './TeacherProDashboard.tsx';
 
@@ -756,6 +757,8 @@ export const RoleDashboards: React.FC<RoleDashboardsProps> = ({
                 : 'Back-office Administrateur'}
             </h1>
           </div>
+
+          {mode === 'admin' && <AdminCommercialDashboard />}
 
           <AdminPedagogyStudio
             mode={mode}

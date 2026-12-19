@@ -21,6 +21,7 @@ import { AuthView } from './components/AuthView.tsx';
 import { AiTutorDrawer } from './components/AiTutorDrawer.tsx';
 import { ProgrammeCP } from './components/ProgrammeCP.tsx';
 import { CampusWorkspace } from './components/CampusWorkspace.tsx';
+import { MarketingPagesView } from './components/MarketingPagesView.tsx';
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>('fr');
@@ -237,6 +238,22 @@ export default function App() {
               Examens
             </button>
             <button
+              onClick={() => navigateTo('pricing')}
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'pricing' ? 'text-[#6256D9]' : ''
+              }`}
+            >
+              {t.navPricing}
+            </button>
+            <button
+              onClick={() => navigateTo('blog')}
+              className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'blog' ? 'text-[#6256D9]' : ''
+              }`}
+            >
+              {t.navBlog}
+            </button>
+            <button
               onClick={() => navigateTo('student')}
               className={`hover:text-[#6256D9] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isWorkspaceView ? 'text-[#6256D9]' : ''
@@ -331,6 +348,18 @@ export default function App() {
             <button onClick={() => navigateTo('admin')} className="text-left py-1.5">
               Administration
             </button>
+            <button onClick={() => navigateTo('pricing')} className="text-left py-1.5">
+              {t.navPricing}
+            </button>
+            <button onClick={() => navigateTo('blog')} className="text-left py-1.5">
+              {t.navBlog}
+            </button>
+            <button onClick={() => navigateTo('marketing')} className="text-left py-1.5">
+              {t.navDiscover}
+            </button>
+            <button onClick={() => navigateTo('privacy')} className="text-left py-1.5">
+              {t.footerPrivacy}
+            </button>
           </div>
         )}
       </header>
@@ -398,6 +427,7 @@ export default function App() {
             companionGender={companionGender}
             onChangeCompanionGender={setCompanionGender}
             onGoogleSignIn={handleAuthWithRole}
+            onEmailAuthComplete={handleAuthWithRole}
             onNavigateDashboard={(r, gCode) => {
               if (gCode) setSelectedGrade(gCode);
               if (r === 'student' && isCampusGrade(gCode || selectedGrade)) {
@@ -562,10 +592,21 @@ export default function App() {
         {(view === 'pricing' || view === 'privacy') && (
           <PricingAndPrivacyView
             mode={view}
+            t={t}
             isAuthenticated={isAuthenticated}
             account={account}
             onAccountUpdated={setAccount}
-            onSignIn={handleSignIn}
+            onSignIn={() => navigateTo('auth')}
+            onSignedOutAfterDelete={handleSignOut}
+          />
+        )}
+
+        {(view === 'blog' || view === 'marketing') && (
+          <MarketingPagesView
+            mode={view}
+            locale={locale}
+            t={t}
+            onNavigate={navigateTo}
           />
         )}
       </main>

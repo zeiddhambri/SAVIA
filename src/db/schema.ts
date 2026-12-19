@@ -250,11 +250,21 @@ export const subscriptions = pgTable('subscriptions', {
   userId: integer('user_id')
     .references(() => users.id, { onDelete: 'cascade' })
     .notNull(),
-  planCode: text('plan_code').notNull().default('free'), // 'free' | 'student' | 'family' | 'premium' | 'teacher' | 'school'
-  status: text('status').notNull().default('active'),
+  planCode: text('plan_code').notNull().default('decouverte'), // 'decouverte' | 'premium' | 'famille' (legacy codes tolerated)
+  status: text('status').notNull().default('active'), // 'active' | 'trialing' | 'pending_provider' | 'canceled' | 'expired'
   currency: text('currency').notNull().default('TND'),
   priceMonthly: integer('price_monthly').notNull().default(0),
+  billingCycle: text('billing_cycle').notNull().default('monthly'), // 'monthly' | 'annual'
+  trialEndsAt: timestamp('trial_ends_at'),
+  currentPeriodEnd: timestamp('current_period_end'),
+  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
+  canceledAt: timestamp('canceled_at'),
+  providerCode: text('provider_code').notNull().default('none'), // 'none' | 'stripe' | 'konnect' | 'paymee' | 'flouci' | 'clicktopay'
+  externalSubscriptionId: text('external_subscription_id'),
+  maxChildren: integer('max_children').notNull().default(1),
+  renewalNotifiedAt: timestamp('renewal_notified_at'),
   startedAt: timestamp('started_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
 export const payments = pgTable('payments', {
@@ -267,9 +277,13 @@ export const payments = pgTable('payments', {
     .notNull(),
   amount: integer('amount').notNull().default(0),
   currency: text('currency').notNull().default('TND'),
-  status: text('status').notNull().default('non_simule'),
+  status: text('status').notNull().default('non_simule'), // 'non_simule' | 'en_attente_prestataire' | 'paid_verified' | 'failed' | 'refunded'
   invoiceRef: text('invoice_ref').notNull(),
   description: text('description').notNull(),
+  providerCode: text('provider_code').notNull().default('unconfigured'),
+  externalPaymentRef: text('external_payment_ref'),
+  invoicePeriodLabel: text('invoice_period_label'),
+  paymentMethodLabel: text('payment_method_label'), // Non-sensitive label only; NEVER store PAN/card numbers
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -933,4 +947,113 @@ export const campusOrientationProfiles = pgTable('campus_orientation_profiles', 
   checklistDoneIdsJson: jsonb('checklist_done_ids_json').$type<string[]>().notNull().default([]),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// ==================== PHASE 7 : MONÉTISATION, COMMERCIAL, IA COSTS & BLOG ====================
+
+// 47. CommercialPlans (3 offres principales configurables depuis l'administration)
+export const commercialPlans = pgTable('commercial_plans', {
+  id: serial('id').primaryKey(),
+  code: text('code').notNull().unique(), // 'decouverte' | 'premium' | 'famille'
+  nameFr: text('name_fr').notNull(),
+  nameAr: text('name_ar').notNull(),
+  nameEn: text('name_en').notNull(),
+  taglineFr: text('tagline_fr').notNull().default(''),
+  descriptionFr: text('description_fr').notNull().default(''),
+  priceMonthlyTnd: integer('price_monthly_tnd').notNull().default(0),
+  priceAnnualTnd: integer('price_annual_tnd').notNull().default(0),
+  priceMonthlyEur: integer('price_monthly_eur').notNull().default(0),
+  priceAnnualEur: integer('price_annual_eur').notNull().default(0),
+  trialDays: integer('trial_days').notNull().default(0),
+  maxChildren: integer('max_children').notNull().default(1),
+  aiDailyQuota: integer('ai_daily_quota').notNull().default(5),
+  aiMonthlyTokenBudget: integer('ai_monthly_token_budget').notNull().default(25000),
+  featuresJson: jsonb('features_json').$type<string[]>().notNull().default([]),
+  accessRulesJson: jsonb('access_rules_json')
+    .$type<{
+      fullCourses: boolean;
+      unlimitedExercises: boolean;
+      personalizedPaths: boolean;
+      parentReports: boolean;
+      examPrep: boolean;
+      aiGenerator: boolean;
+    }>()
+    .notNull()
+    .default({
+      fullCourses: false,
+      unlimitedExercises: false,
+      personalizedPaths: false,
+      parentReports: false,
+      examPrep: false,
+      aiGenerator: false,
+    }),
+  isHighlighted: boolean('is_highlighted').notNull().default(false),
+  active: boolean('active').notNull().default(true),
+  orderIndex: integer('order_index').notNull().default(1),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// 48. BillingInvoices (gestion des factures et références comptables sans faux paiements)
+export const billingInvoices = pgTable('billing_invoices', {
+  id: serial('id').primaryKey(),
+  invoiceNumber: text('invoice_number').notNull().unique(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  subscriptionId: integer('subscription_id')
+    .references(() => subscriptions.id, { onDelete: 'cascade' })
+    .notNull(),
+  planCode: text('plan_code').notNull(),
+  billingCycle: text('billing_cycle').notNull().default('monthly'),
+  amount: integer('amount').notNull().default(0),
+  currency: text('currency').notNull().default('TND'),
+  status: text('status').notNull().default('pending_provider'), // 'draft_unpaid' | 'pending_provider' | 'paid_verified' | 'voided'
+  providerCode: text('provider_code').notNull().default('unconfigured'),
+  notes: text('notes').default(''),
+  issuedAt: timestamp('issued_at').defaultNow().notNull(),
+  dueDate: timestamp('due_date'),
+});
+
+// 49. AiUsageLogs (suivi consommation & coûts estimés des modèles IA en micro-USD entiers)
+export const aiUsageLogs = pgTable('ai_usage_logs', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  endpoint: text('endpoint').notNull(), // 'tutor' | 'campus_ai' | 'resource_gen' | 'campus_exam_ai'
+  modelName: text('model_name').notNull().default('gemini-4-hydrogen'),
+  inputTokensEst: integer('input_tokens_est').notNull().default(0),
+  outputTokensEst: integer('output_tokens_est').notNull().default(0),
+  estimatedCostMicroUsd: integer('estimated_cost_micro_usd').notNull().default(0),
+  cycle: text('cycle').notNull().default('other'), // 'kids' | 'campus' | 'other'
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 50. RenewalNotifications (notifications de renouvellement, essai, annulation et activation)
+export const renewalNotifications = pgTable('renewal_notifications', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  subscriptionId: integer('subscription_id')
+    .references(() => subscriptions.id, { onDelete: 'cascade' })
+    .notNull(),
+  notificationType: text('notification_type').notNull(), // 'trial_ending' | 'renewal_upcoming' | 'canceled' | 'provider_pending' | 'plan_activated'
+  message: text('message').notNull(),
+  isRead: boolean('is_read').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// 51. BlogPosts (blog éducatif multilingue séparé des composants UI)
+export const blogPosts = pgTable('blog_posts', {
+  id: serial('id').primaryKey(),
+  slug: text('slug').notNull().unique(),
+  locale: text('locale').notNull().default('fr'), // 'fr' | 'en' | 'ar'
+  category: text('category').notNull(),
+  title: text('title').notNull(),
+  excerpt: text('excerpt').notNull(),
+  contentMarkdown: text('content_markdown').notNull(),
+  authorLabel: text('author_label').notNull().default('Équipe pédagogique SAVIA'),
+  readingMinutes: integer('reading_minutes').notNull().default(4),
+  published: boolean('published').notNull().default(true),
+  publishedAt: timestamp('published_at').defaultNow().notNull(),
+});
+
 

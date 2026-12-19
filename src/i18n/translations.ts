@@ -47,6 +47,17 @@ export interface TranslationDict {
   roleContentManager: string;
   roleAdmin: string;
   langLabel: string;
+  navBlog: string;
+  navDiscover: string;
+  pricingTitle: string;
+  pricingSubtitle: string;
+  monthlyLabel: string;
+  annualLabel: string;
+  annualSaveBadge: string;
+  noSimulatedPaymentNote: string;
+  legalTitle: string;
+  blogTitle: string;
+  blogSubtitle: string;
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -104,6 +115,20 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     roleContentManager: 'Gestionnaire de contenus',
     roleAdmin: 'Administrateur',
     langLabel: 'FR',
+    navBlog: 'Blog',
+    navDiscover: 'Découvrir SAVIA',
+    pricingTitle: 'Choisissez l’offre adaptée à votre famille',
+    pricingSubtitle:
+      'Trois formules transparentes et configurables. Aucun paiement réel n’est déclenché ni simulé tant que les prestataires ne sont pas activés.',
+    monthlyLabel: 'Mensuel',
+    annualLabel: 'Annuel',
+    annualSaveBadge: '−20 % environ',
+    noSimulatedPaymentNote:
+      'Aucun numéro de carte bancaire n’est stocké sur SAVIA. Aucun paiement réussi n’est simulé.',
+    legalTitle: 'Conformité, protection des mineurs & cadre juridique',
+    blogTitle: 'Le blog éducatif SAVIA',
+    blogSubtitle:
+      'Guides pratiques pour les parents, méthodes de révision pour les élèves et engagements de confiance numérique.',
   },
   en: {
     dir: 'ltr',
@@ -159,6 +184,20 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     roleContentManager: 'Content Manager',
     roleAdmin: 'Administrator',
     langLabel: 'EN',
+    navBlog: 'Blog',
+    navDiscover: 'Discover SAVIA',
+    pricingTitle: 'Choose the right plan for your family',
+    pricingSubtitle:
+      'Three transparent, configurable plans. No real payment is charged or simulated until payment providers are activated.',
+    monthlyLabel: 'Monthly',
+    annualLabel: 'Annual',
+    annualSaveBadge: 'Save ~20%',
+    noSimulatedPaymentNote:
+      'No credit card numbers are ever stored on SAVIA. No successful payment is simulated.',
+    legalTitle: 'Compliance, child safety & legal framework',
+    blogTitle: 'SAVIA Educational Blog',
+    blogSubtitle:
+      'Practical guides for parents, study methods for students, and digital trust commitments.',
   },
   ar: {
     dir: 'rtl',
@@ -214,5 +253,19 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     roleContentManager: 'مسؤول المحتوى',
     roleAdmin: 'مدير النظام',
     langLabel: 'AR',
+    navBlog: 'المدوّنة',
+    navDiscover: 'اكتشف سافيا',
+    pricingTitle: 'اختر الباقة المناسبة لعائلتك',
+    pricingSubtitle:
+      'ثلاث باقات واضحة وقابلة للضبط من الإدارة. لا يتم تنفيذ أي دفع حقيقي أو محاكاة دفع قبل تفعيل مزوّدي الدفع.',
+    monthlyLabel: 'شهري',
+    annualLabel: 'سنوي',
+    annualSaveBadge: 'توفير يقارب 20%',
+    noSimulatedPaymentNote:
+      'لا يتم تخزين أي أرقام بطاقات بنكية على منصة SAVIA ولا تتم محاكاة أي عملية دفع ناجحة.',
+    legalTitle: 'الامتثال القانوني وحماية التلاميذ والبيانات',
+    blogTitle: 'المدوّنة التربوية لمنصة SAVIA',
+    blogSubtitle:
+      'مقالات وإرشادات للأولياء وطرق مراجعة فعّالة للتلاميذ وضمانات الثقة الرقمية.',
   },
 };

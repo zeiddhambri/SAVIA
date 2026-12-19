@@ -20,6 +20,8 @@ export type AppView =
   | 'admin'
   | 'pricing'
   | 'privacy'
+  | 'blog'
+  | 'marketing'
   | 'auth';
 
 export interface AccountBundle {
@@ -83,6 +85,12 @@ export interface AccountBundle {
     status: string;
     currency: 'TND' | 'EUR';
     priceMonthly: number;
+    billingCycle?: 'monthly' | 'annual';
+    trialEndsAt?: string | null;
+    currentPeriodEnd?: string | null;
+    cancelAtPeriodEnd?: boolean;
+    providerCode?: string;
+    maxChildren?: number;
   };
   children: Array<{
     id: number;
@@ -1009,6 +1017,213 @@ export interface CampusAiCoachResponse {
     pitfallsToAvoid: string[];
   } | null;
 }
+
+// ==================== PHASE 7 : BUSINESS MODEL, MONÉTISATION & LANCEMENT ====================
+
+export type BillingCycle = 'monthly' | 'annual';
+export type CommercialPlanCode = 'decouverte' | 'premium' | 'famille';
+export type PaymentProviderCode =
+  | 'none'
+  | 'stripe'
+  | 'konnect'
+  | 'paymee'
+  | 'flouci'
+  | 'clicktopay';
+
+export interface CommercialAccessRules {
+  fullCourses: boolean;
+  unlimitedExercises: boolean;
+  personalizedPaths: boolean;
+  parentReports: boolean;
+  examPrep: boolean;
+  aiGenerator: boolean;
+}
+
+export interface CommercialPlanView {
+  id: number;
+  code: string;
+  nameFr: string;
+  nameAr: string;
+  nameEn: string;
+  taglineFr: string;
+  descriptionFr: string;
+  priceMonthlyTnd: number;
+  priceAnnualTnd: number;
+  priceMonthlyEur: number;
+  priceAnnualEur: number;
+  trialDays: number;
+  maxChildren: number;
+  aiDailyQuota: number;
+  aiMonthlyTokenBudget: number;
+  featuresJson: string[];
+  accessRulesJson: CommercialAccessRules;
+  isHighlighted: boolean;
+  active: boolean;
+  orderIndex: number;
+  updatedAt: string;
+}
+
+export interface PaymentProviderStatus {
+  code: Exclude<PaymentProviderCode, 'none'>;
+  name: string;
+  region: 'tunisia' | 'international';
+  supportedCurrencies: Array<'TND' | 'EUR' | 'USD'>;
+  description: string;
+  envVarsRequired: string[];
+  configured: boolean;
+  cardDataStored: false;
+  modeLabel: string;
+}
+
+export interface BillingInvoiceView {
+  id: number;
+  invoiceNumber: string;
+  userId: number;
+  subscriptionId: number;
+  planCode: string;
+  billingCycle: BillingCycle;
+  amount: number;
+  currency: string;
+  status: string;
+  providerCode: string;
+  notes: string | null;
+  issuedAt: string;
+  dueDate: string | null;
+}
+
+export interface BillingPaymentView {
+  id: number;
+  subscriptionId: number;
+  amount: number;
+  currency: string;
+  status: string;
+  invoiceRef: string;
+  description: string;
+  providerCode: string;
+  invoicePeriodLabel: string | null;
+  paymentMethodLabel: string | null;
+  createdAt: string;
+}
+
+export interface RenewalNotificationView {
+  id: number;
+  subscriptionId: number;
+  notificationType: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface BillingOverviewPayload {
+  activeSubscription: {
+    id: number;
+    planCode: string;
+    status: string;
+    currency: 'TND' | 'EUR';
+    priceMonthly: number;
+    billingCycle: BillingCycle;
+    trialEndsAt: string | null;
+    currentPeriodEnd: string | null;
+    cancelAtPeriodEnd: boolean;
+    canceledAt: string | null;
+    providerCode: string;
+    maxChildren: number;
+    startedAt: string;
+  } | null;
+  activePlan: CommercialPlanView | null;
+  aiUsageToday: number;
+  aiUsageMonthTokens: number;
+  payments: BillingPaymentView[];
+  invoices: BillingInvoiceView[];
+  notifications: RenewalNotificationView[];
+  providers: PaymentProviderStatus[];
+  paymentsEnabled: boolean;
+}
+
+export interface AdminUserRow {
+  id: number;
+  uid: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  preferredCycle: string | null;
+  parentalConsentVerified: boolean;
+  createdAt: string;
+  activePlanCode: string;
+  subscriptionStatus: string;
+}
+
+export interface AdminCommercialOverviewPayload {
+  kpis: {
+    totalUsers: number;
+    totalSubscribers: number;
+    activeSubscriptions: number;
+    trialSubscriptions: number;
+    pendingProviderSubscriptions: number;
+    canceledSubscriptions: number;
+    kidsUsersCount: number;
+    campusUsersCount: number;
+    otherUsersCount: number;
+    realCollectedRevenueTnd: number;
+    realCollectedRevenueEur: number;
+    configuredTargetMrrTnd: number;
+    configuredTargetArrTnd: number;
+    conversionRatePercent: number;
+    churnRatePercent: number;
+    totalAiCalls: number;
+    totalAiTokensEst: number;
+    estimatedAiCostUsd: number;
+  };
+  aiBreakdownByEndpoint: Array<{
+    endpoint: string;
+    calls: number;
+    tokensEst: number;
+    costUsd: number;
+  }>;
+  aiBreakdownByCycle: Array<{
+    cycle: string;
+    calls: number;
+    costUsd: number;
+  }>;
+  plans: CommercialPlanView[];
+  providers: PaymentProviderStatus[];
+  recentInvoices: Array<
+    BillingInvoiceView & {
+      userEmail: string;
+    }
+  >;
+  revenueNotice: string;
+}
+
+export interface SystemMonitoringSnapshot {
+  status: 'healthy' | 'degraded';
+  checkedAt: string;
+  uptimeSeconds: number;
+  databaseConnected: boolean;
+  databaseLatencyMs: number;
+  memoryRssMb: number;
+  memoryHeapUsedMb: number;
+  aiConfigured: boolean;
+  paymentsLiveCount: number;
+  backupExportReady: boolean;
+  totalAiCostUsd30d: number;
+  recommendations: string[];
+}
+
+export interface BlogPostView {
+  id: number;
+  slug: string;
+  locale: 'fr' | 'en' | 'ar';
+  category: string;
+  title: string;
+  excerpt: string;
+  contentMarkdown: string;
+  authorLabel: string;
+  readingMinutes: number;
+  published: boolean;
+  publishedAt: string;
+}
+
 
 
 

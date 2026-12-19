@@ -79,6 +79,22 @@ import {
   saveCampusOrientationProfile,
   saveCampusPreferences,
 } from './src/db/campusService.ts';
+import {
+  cancelUserSubscription,
+  createSubscriptionCheckoutIntent,
+  exportUserDataBundle,
+  getAdminCommercialOverview,
+  getSystemMonitoringSnapshot,
+  getUserBillingOverview,
+  listBlogPosts,
+  listCommercialPlans,
+  listUsersAdmin,
+  logAiUsage,
+  markNotificationRead,
+  updateUserRoleAdmin,
+  upsertCommercialPlanAdmin,
+} from './src/db/commercialService.ts';
+import { listPaymentProviderStatuses } from './src/services/paymentProviders.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 
 dotenv.config();
@@ -349,9 +365,16 @@ app.post('/api/teachers/assignments', requireAuth, async (req: AuthRequest, res)
   }
 });
 
-// Admin Back-Office
-app.get('/api/admin/overview', requireAuth, async (_req: AuthRequest, res) => {
+// Admin Back-Office (RBAC enforced)
+app.get('/api/admin/overview', requireAuth, async (req: AuthRequest, res) => {
   try {
+    const user = await requireRole(
+      req,
+      res,
+      ['admin', 'content_manager'],
+      'Accès réservé aux rôles Gestionnaire de contenus ou Administrateur.',
+    );
+    if (!user) return;
     const overview = await getAdminOverview();
     res.json(overview);
   } catch (error: unknown) {
@@ -362,7 +385,13 @@ app.get('/api/admin/overview', requireAuth, async (_req: AuthRequest, res) => {
 
 app.post('/api/admin/chapters', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['admin', 'content_manager'],
+      'Accès réservé aux rôles Gestionnaire de contenus ou Administrateur.',
+    );
+    if (!user) return;
     const { gradeCode, subjectCode, title, summaryText, publicationStatus } = req.body || {};
     if (typeof gradeCode !== 'string' || typeof subjectCode !== 'string' || typeof title !== 'string' || title.trim().length < 3) {
       res.status(400).json({ error: 'Niveau, matière et titre requis.' });
@@ -388,7 +417,13 @@ app.post('/api/admin/chapters', requireAuth, async (req: AuthRequest, res) => {
 
 app.patch('/api/admin/chapters/:id', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['admin', 'content_manager'],
+      'Accès réservé aux rôles Gestionnaire de contenus ou Administrateur.',
+    );
+    if (!user) return;
     const chapterId = Number(req.params.id);
     const { publicationStatus } = req.body || {};
     if (
@@ -1207,6 +1242,15 @@ app.post('/api/ai/tutor', async (req, res) => {
       clientHistory: Array.isArray(history) ? history : [],
     });
 
+    await logAiUsage({
+      userId: user?.id ?? null,
+      endpoint: 'tutor',
+      modelName: 'gemini-4-hydrogen',
+      inputLengthChars: message.length + String(chapterSummary || '').length,
+      outputLengthChars: JSON.stringify(result).length,
+      cycle: cycle === 'college' || cycle === 'lycee' ? 'campus' : 'kids',
+    });
+
     res.json(result);
   } catch (error: unknown) {
     console.error('SAVIA IA tutor error:', error);
@@ -1352,6 +1396,20 @@ Retourne un objet JSON strictement conforme au schéma demandé.`;
         ),
       });
     }
+
+    const loggedUserId = authInfo
+      ? (await getOrCreateUserAccount(authInfo.uid, authInfo.email)).id
+      : null;
+    await logAiUsage({
+      userId: loggedUserId,
+      endpoint: 'resource_gen',
+      modelName: 'gemini-4-hydrogen',
+      inputLengthChars: hasText ? textContent.length : 1200,
+      outputLengthChars: rawJson.length,
+      cycle: ['6e', '5e', '4e', '3e', 'Seconde', 'Première', 'Terminale'].includes(gradeCode)
+        ? 'campus'
+        : 'kids',
+    });
 
     res.json({
       resource: parsed,
@@ -1929,6 +1987,17 @@ app.post('/api/campus/exams/generate-ai', async (req, res) => {
       subjectCode,
       theme: typeof theme === 'string' ? theme.slice(0, 120) : undefined,
     });
+    const loggedUserId = authInfo
+      ? (await getOrCreateUserAccount(authInfo.uid, authInfo.email)).id
+      : null;
+    await logAiUsage({
+      userId: loggedUserId,
+      endpoint: 'campus_exam_ai',
+      modelName: 'gemini-4-hydrogen',
+      inputLengthChars: 400 + String(theme || '').length,
+      outputLengthChars: JSON.stringify(paper).length,
+      cycle: 'campus',
+    });
     res.json({ paper });
   } catch (error: unknown) {
     console.error('Campus AI exam generation error:', error);
@@ -2013,10 +2082,254 @@ app.post('/api/campus/ai-coach', async (req, res) => {
       studentDraft: typeof studentDraft === 'string' ? studentDraft : undefined,
       studentFirstName: user?.displayName?.split(' ')[0],
     });
+    await logAiUsage({
+      userId: user?.id ?? null,
+      endpoint: 'campus_ai',
+      modelName: 'gemini-4-hydrogen',
+      inputLengthChars: message.length + String(studentDraft || '').length,
+      outputLengthChars: JSON.stringify(result).length,
+      cycle: 'campus',
+    });
     res.json(result);
   } catch (error: unknown) {
     console.error('Campus AI Coach error:', error);
     res.status(502).json({ error: 'SAVIA IA Campus est momentanément ralenti. Réessayez dans un instant.' });
+  }
+});
+
+// ==================== PHASE 7 : COMMERCIAL, PAIEMENTS MODULAIRES, ADMIN, EXPORT & BLOG ====================
+
+// Public commercial catalog (3 plans configured from Admin)
+app.get('/api/commercial/plans', async (_req, res) => {
+  try {
+    const plans = await listCommercialPlans(false);
+    res.json({ plans });
+  } catch (error: unknown) {
+    console.error('Commercial plans fetch error:', error);
+    res.status(500).json({ error: 'Impossible de charger les offres commerciales.' });
+  }
+});
+
+// Public payment provider readiness statuses (no secret values exposed)
+app.get('/api/commercial/providers', (_req, res) => {
+  res.json({ providers: listPaymentProviderStatuses() });
+});
+
+// Public educational blog posts
+app.get('/api/blog', async (req, res) => {
+  try {
+    const locale = typeof req.query.locale === 'string' ? req.query.locale : undefined;
+    const posts = await listBlogPosts(locale);
+    res.json({ posts });
+  } catch (error: unknown) {
+    console.error('Blog fetch error:', error);
+    res.status(500).json({ error: 'Impossible de charger le blog.' });
+  }
+});
+
+// Authenticated user billing overview (subscription, invoices, payments, notifications, AI usage)
+app.get('/api/billing/me', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const billing = await getUserBillingOverview(user.id);
+    res.json(billing);
+  } catch (error: unknown) {
+    console.error('Billing overview error:', error);
+    res.status(500).json({ error: 'Impossible de charger votre facturation.' });
+  }
+});
+
+// Authenticated checkout intent (NEVER stores card data, NEVER simulates successful payment)
+app.post('/api/billing/checkout', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const { planCode, billingCycle, currency, providerCode, startTrial } = req.body || {};
+    if (
+      typeof planCode !== 'string' ||
+      !['monthly', 'annual'].includes(billingCycle) ||
+      !['TND', 'EUR'].includes(currency)
+    ) {
+      res.status(400).json({ error: 'Paramètres d’abonnement invalides.' });
+      return;
+    }
+    const safeProvider = [
+      'none',
+      'stripe',
+      'konnect',
+      'paymee',
+      'flouci',
+      'clicktopay',
+    ].includes(providerCode)
+      ? providerCode
+      : 'konnect';
+
+    const result = await createSubscriptionCheckoutIntent(user.id, user.email, {
+      planCode,
+      billingCycle,
+      currency,
+      providerCode: safeProvider,
+      startTrial: Boolean(startTrial),
+    });
+    const bundle = await getFullAccountBundle(req.user!.uid);
+    res.json({ ...result, bundle });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Impossible d’enregistrer cette demande.';
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.post('/api/billing/cancel', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const immediate = Boolean(req.body?.immediate);
+    const billing = await cancelUserSubscription(user.id, immediate);
+    const bundle = await getFullAccountBundle(req.user!.uid);
+    res.json({ billing, bundle });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Impossible d’annuler l’abonnement.';
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.patch('/api/billing/notifications/:id/read', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const notificationId = Number(req.params.id);
+    if (!Number.isInteger(notificationId)) {
+      res.status(400).json({ error: 'Identifiant de notification invalide.' });
+      return;
+    }
+    const billing = await markNotificationRead(user.id, notificationId);
+    res.json({ billing });
+  } catch {
+    res.status(500).json({ error: 'Impossible de mettre à jour la notification.' });
+  }
+});
+
+// RGPD / Tunisian Law 2004-63 portable data export
+app.get('/api/account/export', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const exportBundle = await exportUserDataBundle(user.id);
+    res.setHeader('Content-Disposition', 'attachment; filename="savia-mes-donnees.json"');
+    res.json(exportBundle);
+  } catch (error: unknown) {
+    console.error('Data export error:', error);
+    res.status(500).json({ error: 'Impossible d’exporter vos données.' });
+  }
+});
+
+// Strict Admin Commercial Back-Office endpoints
+app.get('/api/admin/commercial/overview', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(
+      req,
+      res,
+      ['admin'],
+      'Accès strictement réservé aux administrateurs SAVIA.',
+    );
+    if (!adminUser) return;
+    const overview = await getAdminCommercialOverview();
+    res.json(overview);
+  } catch (error: unknown) {
+    console.error('Admin commercial overview error:', error);
+    res.status(500).json({ error: 'Impossible de charger les indicateurs commerciaux.' });
+  }
+});
+
+app.put('/api/admin/commercial/plans/:code', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(
+      req,
+      res,
+      ['admin'],
+      'Accès strictement réservé aux administrateurs SAVIA.',
+    );
+    if (!adminUser) return;
+    const code = String(req.params.code || '');
+    const b = req.body || {};
+    await upsertCommercialPlanAdmin(adminUser.id, {
+      code,
+      nameFr: typeof b.nameFr === 'string' ? b.nameFr : undefined,
+      taglineFr: typeof b.taglineFr === 'string' ? b.taglineFr : undefined,
+      descriptionFr: typeof b.descriptionFr === 'string' ? b.descriptionFr : undefined,
+      priceMonthlyTnd: Number(b.priceMonthlyTnd ?? 0),
+      priceAnnualTnd: Number(b.priceAnnualTnd ?? 0),
+      priceMonthlyEur: Number(b.priceMonthlyEur ?? 0),
+      priceAnnualEur: Number(b.priceAnnualEur ?? 0),
+      trialDays: Number(b.trialDays ?? 0),
+      maxChildren: Number(b.maxChildren ?? 1),
+      aiDailyQuota: Number(b.aiDailyQuota ?? 5),
+      aiMonthlyTokenBudget: Number(b.aiMonthlyTokenBudget ?? 20000),
+      featuresJson: Array.isArray(b.featuresJson) ? b.featuresJson : undefined,
+      accessRulesJson: b.accessRulesJson,
+      active: typeof b.active === 'boolean' ? b.active : undefined,
+    });
+    const overview = await getAdminCommercialOverview();
+    res.json(overview);
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Impossible de mettre à jour cette offre.';
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.get('/api/admin/users', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(
+      req,
+      res,
+      ['admin'],
+      'Accès strictement réservé aux administrateurs SAVIA.',
+    );
+    if (!adminUser) return;
+    const rows = await listUsersAdmin();
+    res.json({ users: rows });
+  } catch (error: unknown) {
+    console.error('Admin users list error:', error);
+    res.status(500).json({ error: 'Impossible de charger la liste des utilisateurs.' });
+  }
+});
+
+app.patch('/api/admin/users/:id/role', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(
+      req,
+      res,
+      ['admin'],
+      'Accès strictement réservé aux administrateurs SAVIA.',
+    );
+    if (!adminUser) return;
+    const targetUserId = Number(req.params.id);
+    const { role } = req.body || {};
+    if (
+      !Number.isInteger(targetUserId) ||
+      !['student', 'parent', 'teacher', 'content_manager', 'admin'].includes(role)
+    ) {
+      res.status(400).json({ error: 'Utilisateur ou rôle invalide.' });
+      return;
+    }
+    const rows = await updateUserRoleAdmin(adminUser.id, targetUserId, role);
+    res.json({ users: rows });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Impossible de modifier ce rôle.';
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.get('/api/admin/monitoring', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const adminUser = await requireRole(
+      req,
+      res,
+      ['admin'],
+      'Accès strictement réservé aux administrateurs SAVIA.',
+    );
+    if (!adminUser) return;
+    const snapshot = await getSystemMonitoringSnapshot(Boolean(getGeminiClient()));
+    res.json(snapshot);
+  } catch (error: unknown) {
+    console.error('Monitoring error:', error);
+    res.status(500).json({ error: 'Impossible de lire l’état système.' });
   }
 });
 
