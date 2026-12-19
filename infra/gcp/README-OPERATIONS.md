@@ -14,7 +14,8 @@ This runbook provisions the private worker infrastructure. All scripts default t
 - `SQL_WORKER_USER`: dedicated database role created by migration 002 (default role name `savia_agent_worker`).
 - `SQL_WORKER_PASSWORD_SECRET`: Secret Manager secret name holding the dedicated worker database-role password.
 - `GEMINI_API_KEY_SECRET`: Secret Manager secret name holding the Gemini API key.
-- Optional: `SERVICE` (default `savia-agent-worker`).\n- Optional: `VPC_CONNECTOR` when Cloud SQL is reachable only through a Serverless VPC Access connector.
+- Optional: `SERVICE` (default `savia-agent-worker`).
+- Optional: `VPC_CONNECTOR` when Cloud SQL is reachable only through a Serverless VPC Access connector.
 
 ### Scheduler
 
@@ -32,12 +33,25 @@ psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/001_agent_tasks.sql
 ```
 
+Apply the second migration as well:
+```bash
+psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
+  -v ON_ERROR_STOP=1 -f infra/gcp/migrations/002_agent_worker_least_privilege.sql
+```
+
+Grant the existing SAVIA API database role read-only access to the queue so the admin Command Center can display worker status:
+```bash
+psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
+  -v ON_ERROR_STOP=1 -c "GRANT SELECT ON TABLE public.agent_tasks TO \"$SQL_USER\";"
+```
+
 Supply the migration administrator password through a secure prompt or approved secret injection. Do not place it in command-line arguments, shell history or repository files. Then set the new role password interactively in psql with `\password savia_agent_worker`; store the same value in the dedicated Secret Manager secret. Confirm the table, indexes and role grants before deploying the worker.
 
 ## Service account boundaries
 
 Use separate service accounts and database identities:
-- Worker runtime identity: read only the named Gemini API key and worker database password secrets; grant only the network/database connectivity permissions required by the existing SQL topology.\n- Worker database role: read only published lesson records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
+- Worker runtime identity: read only the named Gemini API key and worker database password secrets; grant only the network/database connectivity permissions required by the existing SQL topology.
+- Worker database role: read only published lesson records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
 - Scheduler identity: no database or Gemini access; only `roles/run.invoker` on the worker Cloud Run service.
 
 Grant secret access at the individual secret level, not project-wide. Do not grant Owner, Editor or broad service-account impersonation roles.
@@ -96,7 +110,8 @@ The OIDC token audience must equal the worker service URL. Keep the Scheduler jo
 
 ## Verify and operate
 
-- Check Cloud Run logs for `worker_started` and `agent_task_failed`.\n- Confirm the admin Command Center reports a fresh worker heartbeat (updated every minute); a reachable queue database alone does not prove the worker is online.
+- Check Cloud Run logs for `worker_started` and `agent_task_failed`.
+- Confirm the admin Command Center reports a fresh worker heartbeat (updated every minute); a reachable queue database alone does not prove the worker is online.
 - Confirm Scheduler reports successful invocations each minute.
 - Confirm `agent_tasks` receives one idempotent daily curriculum quality task, one daily coverage snapshot and a fleet-health snapshot every six hours.
 - Confirm completed tasks contain only aggregate curriculum findings, not learner data.
