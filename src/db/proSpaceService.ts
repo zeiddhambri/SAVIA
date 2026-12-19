@@ -584,7 +584,13 @@ export async function linkStudentAccountToChildByFamilyCode(
 
   return db.transaction(async (tx) => {
     const [child] = await tx
-      .select()
+      .select({
+        id: parentChildren.id,
+        parentUserId: parentChildren.parentUserId,
+        linkedStudentUserId: parentChildren.linkedStudentUserId,
+        childName: parentChildren.childName,
+        gradeCode: parentChildren.gradeCode,
+      })
       .from(parentChildren)
       .where(eq(parentChildren.familyLinkCode, code))
       .limit(1);
