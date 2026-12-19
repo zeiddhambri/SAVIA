@@ -17,7 +17,7 @@ Private Cloud Run service: savia-agent-worker (min instances = 1)
         |       - row-level claims with FOR UPDATE SKIP LOCKED
         |       - 20-minute processing leases
         |       - max 3 attempts with exponential retry
-        |       - bounded batch size (default 3, maximum 5)
+        |       - bounded batch size (default 2, maximum 3)
         |
         +--> Gemini API (server-side secret only)
         |
