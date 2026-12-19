@@ -10,7 +10,8 @@ This runbook provisions the private worker infrastructure. All scripts default t
 - `REGION`: Cloud Run and Cloud Scheduler region.
 - `ARTIFACT_IMAGE`: full Artifact Registry image tag.
 - `WORKER_RUNTIME_SA`: dedicated runtime service account email.
-- `SQL_HOST`, `SQL_DB_NAME`: existing application database connection values.\n- `SQL_WORKER_USER`: dedicated database role created by migration 002 (default role name `savia_agent_worker`).
+- `SQL_HOST`, `SQL_DB_NAME`: existing application database connection values.
+- `SQL_WORKER_USER`: dedicated database role created by migration 002 (default role name `savia_agent_worker`).
 - `SQL_WORKER_PASSWORD_SECRET`: Secret Manager secret name holding the dedicated worker database-role password.
 - `GEMINI_API_KEY_SECRET`: Secret Manager secret name holding the Gemini API key.
 - Optional: `SERVICE` (default `savia-agent-worker`).\n- Optional: `VPC_CONNECTOR` when Cloud SQL is reachable only through a Serverless VPC Access connector.
@@ -31,7 +32,7 @@ psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/001_agent_tasks.sql
 ```
 
-Supply the migration administrator password through a secure prompt or approved secret injection. Do not place it in command-line arguments, shell history or repository files. Then set the new role password interactively in psql with `\\password savia_agent_worker`; store the same value in the dedicated Secret Manager secret. Confirm the table, indexes and role grants before deploying the worker.
+Supply the migration administrator password through a secure prompt or approved secret injection. Do not place it in command-line arguments, shell history or repository files. Then set the new role password interactively in psql with `\password savia_agent_worker`; store the same value in the dedicated Secret Manager secret. Confirm the table, indexes and role grants before deploying the worker.
 
 ## Service account boundaries
 
