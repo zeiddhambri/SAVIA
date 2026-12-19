@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import * as dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 import { db } from '../db/index.ts';
+import { detectMinorSafetyIssue } from '../db/tutorService.ts';
 import {
   claimNextCommandCenterJob,
   completeCommandCenterJob,
@@ -65,13 +66,8 @@ function assertSafeAgentOutput(result: {
   nextActions: string[];
 }) {
   const output = [result.summary, result.deliverable, ...result.assumptions, ...result.risks, ...result.nextActions].join(' ');
-  const unsafePatterns = [
-    /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i,
-    /(?:\+216|00216|0)(?:2|4|5|7|9)\d{7}/,
-    /(?:adresse personnelle|domicile de l'élève|numéro de téléphone personnel)/i,
-  ];
-  if (unsafePatterns.some((pattern) => pattern.test(output))) {
-    throw new Error('Agent output rejected by worker child-safety data filter.');
+  if (detectMinorSafetyIssue(output)) {
+    throw new Error('Agent output rejected by shared SAVIA child-safety filter.');
   }
 }
 
