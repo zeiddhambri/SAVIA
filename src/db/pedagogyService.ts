@@ -595,6 +595,14 @@ export async function upsertReferentialAdmin(
     sourceTitle: string;
     sourceReference: string;
     sourceUrl?: string;
+    sourceAuthority?: string;
+    sourcePublishedAt?: Date | null;
+    effectiveFromSchoolYear?: string;
+    effectiveToSchoolYear?: string;
+    supersedesCode?: string;
+    verificationStatus?: 'unverified' | 'source_verified' | 'pedagogically_reviewed';
+    verifiedByUserId?: number | null;
+    verifiedAt?: Date | null;
     tunisiaAdaptationSummary: string;
     nonOfficialDisclaimer: string;
     active?: boolean;
@@ -615,6 +623,14 @@ export async function upsertReferentialAdmin(
         sourceTitle: payload.sourceTitle.trim().slice(0, 240),
         sourceReference: payload.sourceReference.trim().slice(0, 300),
         sourceUrl: (payload.sourceUrl || '').trim().slice(0, 300),
+        ...(payload.sourceAuthority !== undefined ? { sourceAuthority: payload.sourceAuthority.trim().slice(0, 180) } : {}),
+        ...(payload.sourcePublishedAt !== undefined ? { sourcePublishedAt: payload.sourcePublishedAt } : {}),
+        ...(payload.effectiveFromSchoolYear !== undefined ? { effectiveFromSchoolYear: payload.effectiveFromSchoolYear.trim().slice(0, 20) } : {}),
+        ...(payload.effectiveToSchoolYear !== undefined ? { effectiveToSchoolYear: payload.effectiveToSchoolYear.trim().slice(0, 20) } : {}),
+        ...(payload.supersedesCode !== undefined ? { supersedesCode: payload.supersedesCode.trim().slice(0, 40) } : {}),
+        ...(payload.verificationStatus !== undefined ? { verificationStatus: payload.verificationStatus } : {}),
+        ...(payload.verifiedByUserId !== undefined ? { verifiedByUserId: payload.verifiedByUserId } : {}),
+        ...(payload.verifiedAt !== undefined ? { verifiedAt: payload.verifiedAt } : {}),
         tunisiaAdaptationSummary: payload.tunisiaAdaptationSummary.trim().slice(0, 1500),
         nonOfficialDisclaimer: payload.nonOfficialDisclaimer.trim().slice(0, 1000),
         active: payload.active ?? true,
@@ -636,6 +652,14 @@ export async function upsertReferentialAdmin(
         sourceTitle: payload.sourceTitle.trim().slice(0, 240),
         sourceReference: payload.sourceReference.trim().slice(0, 300),
         sourceUrl: (payload.sourceUrl || '').trim().slice(0, 300),
+        sourceAuthority: (payload.sourceAuthority || 'Ministère de l’Éducation nationale').trim().slice(0, 180),
+        sourcePublishedAt: payload.sourcePublishedAt ?? null,
+        effectiveFromSchoolYear: (payload.effectiveFromSchoolYear || payload.schoolYear).trim().slice(0, 20),
+        effectiveToSchoolYear: (payload.effectiveToSchoolYear || '').trim().slice(0, 20),
+        supersedesCode: (payload.supersedesCode || '').trim().slice(0, 40),
+        verificationStatus: payload.verificationStatus ?? 'unverified',
+        verifiedByUserId: payload.verifiedByUserId ?? null,
+        verifiedAt: payload.verifiedAt ?? null,
         tunisiaAdaptationSummary: payload.tunisiaAdaptationSummary.trim().slice(0, 1500),
         nonOfficialDisclaimer: payload.nonOfficialDisclaimer.trim().slice(0, 1000),
         active: payload.active ?? true,

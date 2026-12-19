@@ -44,3 +44,15 @@ Use **Validations** to record a sensitive operation requiring an independent dec
 - Mission execution is one-shot and text-only; no tool calling, agent-to-agent handoff, file patch generation or autonomous branch commits are enabled.
 - PostgreSQL-backed mission-claim concurrency and self-service role/consent policy regression tests run in CI. Live Firebase/API authorization tests and the independent two-admin approval test must still be completed in the target environment before merging.
 - Parent and teacher role assignment is not self-service: it must be granted through a trusted administrative workflow. Self-service profile updates cannot change account roles or assert parental consent.
+
+
+## Always-on background agents
+
+The background worker is a separate private Cloud Run service. It is not the same as the administrator-triggered, synchronous Command Center:
+- Cloud Scheduler calls the worker's `/internal/tick` endpoint every minute using OIDC.
+- Cloud Run must disable unauthenticated invocation; only the dedicated Scheduler service account receives `roles/run.invoker`.
+- A durable PostgreSQL `agent_tasks` queue provides idempotent scheduling, row-level claims, leases, retries and results.
+- The first recurring agents review published curriculum quality and snapshot curriculum coverage. They do not receive learner records and cannot publish changes.
+- Keep at least one Cloud Run instance warm for 24/7 availability. This has a continuous infrastructure cost.
+
+Follow `docs/ai-command-center/ALWAYS-ON-AGENT-FLEET.md` and `infra/gcp/README-OPERATIONS.md` for deployment and IAM requirements. Apply `infra/gcp/migrations/001_agent_tasks.sql` before deploying the worker. The scripts default to `DRY_RUN=1`; review their output before any cloud change.

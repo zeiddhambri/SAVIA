@@ -117,6 +117,14 @@ export async function getPublishedCurriculumContext(gradeCode: string, subjectCo
     code: pedagogicalReferentials.code,
     title: pedagogicalReferentials.title,
     sourceReference: pedagogicalReferentials.sourceReference,
+    sourceUrl: pedagogicalReferentials.sourceUrl,
+    sourceAuthority: pedagogicalReferentials.sourceAuthority,
+    sourcePublishedAt: pedagogicalReferentials.sourcePublishedAt,
+    effectiveFromSchoolYear: pedagogicalReferentials.effectiveFromSchoolYear,
+    effectiveToSchoolYear: pedagogicalReferentials.effectiveToSchoolYear,
+    supersedesCode: pedagogicalReferentials.supersedesCode,
+    verificationStatus: pedagogicalReferentials.verificationStatus,
+    verifiedAt: pedagogicalReferentials.verifiedAt,
     nonOfficialDisclaimer: pedagogicalReferentials.nonOfficialDisclaimer,
   }).from(pedagogicalReferentials)
     .where(eq(pedagogicalReferentials.active, true))

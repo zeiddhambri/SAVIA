@@ -45,5 +45,9 @@ jobs:
         run: bun run lint
       - name: Security regression tests
         run: bun run test
+      - name: Worker deployment script syntax
+        run: bash -n infra/gcp/deploy-worker-cloudrun.sh infra/gcp/setup-worker-scheduler.sh infra/gcp/setup-worker-iam.sh
+      - name: Background worker container build
+        run: docker build -f infra/gcp/worker.Dockerfile -t savia-agent-worker:ci .
       - name: Production build
         run: bun run build
