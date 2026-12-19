@@ -28,9 +28,21 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
   return inserted;
 }
 
-export async function claimNextAgentTask(workerId: string, leaseMs = 10 * 60 * 1000): Promise<AgentTask | null> {
+export async function claimNextAgentTask(workerId: string, leaseMs = 20 * 60 * 1000): Promise<AgentTask | null> {
   const now = new Date();
   return db.transaction(async (tx) => {
+    await tx.update(agentTasks).set({
+      status: 'failed',
+      lastError: 'Processing lease expired after the maximum number of attempts.',
+      lockedBy: null,
+      leaseExpiresAt: null,
+      updatedAt: now,
+    }).where(and(
+      eq(agentTasks.status, 'processing'),
+      lte(agentTasks.leaseExpiresAt, now),
+      sql`${agentTasks.attempts} >= ${agentTasks.maxAttempts}`,
+    ));
+
     const eligible = or(
       and(eq(agentTasks.status, 'pending'), lte(agentTasks.availableAt, now)),
       and(eq(agentTasks.status, 'processing'), lte(agentTasks.leaseExpiresAt, now)),
