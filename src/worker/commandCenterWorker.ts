@@ -157,13 +157,13 @@ async function runWorkerLoop() {
       }
 
       console.info(JSON.stringify({ event: 'job.claimed', workerId, jobId: job.id, missionId: job.missionId, attempt: job.attempts }));
-      await recordCommandCenterEvent({
-        actorUserId: job.requestedByUserId,
-        action: 'mission.started',
-        targetId: job.missionId,
-        details: { agentId: job.agentId, executionMode: 'durable-worker', jobId: job.id },
-      });
       try {
+        await recordCommandCenterEvent({
+          actorUserId: job.requestedByUserId,
+          action: 'mission.started',
+          targetId: job.missionId,
+          details: { agentId: job.agentId, executionMode: 'durable-worker', jobId: job.id },
+        });
         await executeJob(job);
         console.info(JSON.stringify({ event: 'job.completed', workerId, jobId: job.id }));
       } catch (error: unknown) {
