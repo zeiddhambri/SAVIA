@@ -11,6 +11,7 @@ $$;
 
 GRANT USAGE ON SCHEMA public TO savia_agent_worker;
 GRANT SELECT ON TABLE public.pedagogical_lessons TO savia_agent_worker;
+GRANT SELECT ON TABLE public.pedagogical_referentials TO savia_agent_worker;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.agent_tasks TO savia_agent_worker;
 GRANT USAGE, SELECT ON SEQUENCE public.agent_tasks_id_seq TO savia_agent_worker;
 
