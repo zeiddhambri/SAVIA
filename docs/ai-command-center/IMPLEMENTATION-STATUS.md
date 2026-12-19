@@ -32,6 +32,6 @@
 ## Validation
 
 - GitHub Actions quality gate passed on commit `627112d2334db9b18d59774d3a3f728ccbe5d4a8` (Bun install, TypeScript check and Vite build).
-- A new quality run is queued for the latest agent-runtime changes; its result must be checked before merge.
+- GitHub Actions run #15 passed for the agent-runtime code: frozen Bun install, TypeScript check and Vite production build all succeeded (commit `f2fef080f24d3e2cc92b782385e6eb2176f93592`). The subsequent commit changed documentation only.
 - Live database/API tests and two-admin approval tests remain to be performed.
 - No changes have been deployed to production.
