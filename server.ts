@@ -1217,41 +1217,29 @@ app.post('/api/ai/tutor/exercise-check', requireAuth, async (req: AuthRequest, r
       res.status(403).json({ error: 'La vérification IA nécessite un compte élève rattaché à une famille et les autorisations parentales explicites.' });
       return;
     }
-    const {
-      gradeCode,
-      subjectName,
-      chapterTitle,
-      competencyCode,
-      competencyTitle,
-      prompt,
-      expectedAnswer,
-      studentAnswer,
-      explanation,
-    } = req.body || {};
-
-    if (typeof expectedAnswer !== 'string' || typeof studentAnswer !== 'string' || !studentAnswer.trim()) {
-      res.status(400).json({ error: 'Merci d’indiquer ta réponse avant de vérifier.' });
+    const { prompt, studentAnswer } = req.body || {};
+    if (typeof prompt !== 'string' || !prompt.trim() || typeof studentAnswer !== 'string' || !studentAnswer.trim()) {
+      res.status(400).json({ error: 'Exercice ou réponse manquante.' });
+      return;
+    }
+    if (!checkAiRateLimit(`exercise:${req.user!.uid}`)) {
+      res.status(429).json({ error: 'Limite temporaire de vérifications atteinte. Réessaie dans quelques minutes.' });
       return;
     }
 
     const result = await checkTutorExerciseAnswer({
       userId: user.id,
-      gradeCode: typeof gradeCode === 'string' ? gradeCode : 'CP',
-      subjectName: typeof subjectName === 'string' ? subjectName : 'Français',
-      chapterTitle: typeof chapterTitle === 'string' ? chapterTitle : 'Accompagnement',
-      competencyCode: typeof competencyCode === 'string' ? competencyCode : 'IA-COMP',
-      competencyTitle: typeof competencyTitle === 'string' ? competencyTitle : 'Notion travaillée',
-      prompt: typeof prompt === 'string' ? prompt : '',
-      expectedAnswer,
-      studentAnswer,
-      explanation: typeof explanation === 'string' ? explanation : '',
+      prompt: prompt.slice(0, 1200),
+      studentAnswer: studentAnswer.slice(0, 200),
     });
 
     const bundle = await getFullAccountBundle(req.user!.uid);
     res.json({ ...result, bundle });
   } catch (error: unknown) {
-    console.error('Tutor exercise check error:', error);
-    res.status(500).json({ error: 'Impossible de vérifier ta réponse.' });
+    const message = error instanceof Error ? error.message : 'Impossible de vérifier ta réponse.';
+    const status = /expiré|déjà été vérifié|invalide/i.test(message) ? 400 : 500;
+    console.error('Tutor exercise check error:', message);
+    res.status(status).json({ error: status === 400 ? message : 'Impossible de vérifier ta réponse.' });
   }
 });
 
