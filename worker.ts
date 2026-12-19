@@ -147,15 +147,15 @@ async function runOfficialSourceWatchAgent(): Promise<Record<string, unknown>> {
       if (!response.ok) throw new Error(`HTTP_${response.status}`);
       const html = await response.text();
       if (html.length > 2_000_000) throw new Error('SOURCE_TOO_LARGE');
-      const title = html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim().slice(0, 240) || source.key;
+      const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim().slice(0, 240) || source.key;
       const normalizedText = html
-        .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')
-        .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')
-        .replace(/<!--[\\s\\S]*?-->/g, ' ')
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<!--[\s\S]*?-->/g, ' ')
         .replace(/<[^>]+>/g, ' ')
         .replace(/&nbsp;|&#160;/gi, ' ')
         .replace(/&amp;/gi, '&')
-        .replace(/\\s+/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
       const sha256 = createHash('sha256').update(normalizedText).digest('hex');
       const previousHash = previousHashes.get(source.key);
