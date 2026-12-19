@@ -1153,41 +1153,36 @@ app.post('/api/ai/tutor/exercise-check', requireAuth, async (req: AuthRequest, r
       res.status(403).json({ error: 'La vérification IA nécessite un compte élève rattaché à une famille et les autorisations parentales explicites.' });
       return;
     }
-    const {
-      gradeCode,
-      subjectName,
-      chapterTitle,
-      competencyCode,
-      competencyTitle,
-      prompt,
-      expectedAnswer,
-      studentAnswer,
-      explanation,
-    } = req.body || {};
 
-    if (typeof expectedAnswer !== 'string' || typeof studentAnswer !== 'string' || !studentAnswer.trim()) {
-      res.status(400).json({ error: 'Merci d’indiquer ta réponse avant de vérifier.' });
+    const { prompt, studentAnswer } = req.body || {};
+    if (
+      typeof prompt !== 'string' ||
+      prompt.length < 2 ||
+      prompt.length > 1200 ||
+      typeof studentAnswer !== 'string' ||
+      !studentAnswer.trim() ||
+      studentAnswer.length > 200
+    ) {
+      res.status(400).json({ error: 'Réponse ou exercice invalide.' });
       return;
     }
 
     const result = await checkTutorExerciseAnswer({
       userId: user.id,
-      gradeCode: typeof gradeCode === 'string' ? gradeCode : 'CP',
-      subjectName: typeof subjectName === 'string' ? subjectName : 'Français',
-      chapterTitle: typeof chapterTitle === 'string' ? chapterTitle : 'Accompagnement',
-      competencyCode: typeof competencyCode === 'string' ? competencyCode : 'IA-COMP',
-      competencyTitle: typeof competencyTitle === 'string' ? competencyTitle : 'Notion travaillée',
-      prompt: typeof prompt === 'string' ? prompt : '',
-      expectedAnswer,
+      prompt,
       studentAnswer,
-      explanation: typeof explanation === 'string' ? explanation : '',
     });
 
     const bundle = await getFullAccountBundle(req.user!.uid);
     res.json({ ...result, bundle });
   } catch (error: unknown) {
     console.error('Tutor exercise check error:', error);
-    res.status(500).json({ error: 'Impossible de vérifier ta réponse.' });
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('déjà été vérifié') || message.includes('expiré')) {
+      res.status(409).json({ error: message });
+      return;
+    }
+    res.status(400).json({ error: 'Impossible de vérifier cet exercice. Génère un nouvel exercice et réessaie.' });
   }
 });
 
