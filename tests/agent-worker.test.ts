@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test';
 import { sql } from 'drizzle-orm';
 import {
   claimNextAgentTask,
+  completeAgentTask,
   enqueueScheduledAgentTasks,
   getAgentTaskQueueSnapshot,
   getLatestWorkerHeartbeat,
@@ -118,4 +119,31 @@ test('worker heartbeats are upserted and excluded from business task counts', as
 
   const queue = await getAgentTaskQueueSnapshot();
   assert.equal(queue.counts['completed'], undefined);
+});
+
+test('a worker that lost its lease cannot commit a stale task result', async () => {
+  await db.delete(agentTasks);
+  await db.insert(agentTasks).values({
+    dedupeKey: 'stale-completion',
+    taskType: 'agent_fleet_health',
+    payloadJson: {},
+  });
+
+  const first = await claimNextAgentTask('first-worker');
+  assert.ok(first);
+  await db.update(agentTasks).set({
+    leaseExpiresAt: new Date(Date.now() - 60_000),
+  });
+  const second = await claimNextAgentTask('second-worker');
+  assert.ok(second);
+
+  await assert.rejects(
+    completeAgentTask(first.id, 'first-worker', { stale: true }),
+    /lease was lost/,
+  );
+  await completeAgentTask(second.id, 'second-worker', { current: true });
+
+  const [row] = await db.select().from(agentTasks);
+  assert.equal(row.status, 'completed');
+  assert.deepEqual(row.resultJson, { current: true });
 });
