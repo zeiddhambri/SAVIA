@@ -127,6 +127,10 @@ DRY_RUN=0 bash infra/gcp/setup-worker-scheduler.sh
 
 The OIDC token audience must equal the worker service URL. Keep the Scheduler job in the intended project and region.
 
+The official-source watcher makes read-only HTTPS GET requests to a fixed allowlist of `education.gouv.fr` and `eduscol.education.gouv.fr` pages. If all worker egress is routed through a VPC, provide Cloud NAT or an equivalent approved outbound path for those domains. It stores content hashes and change alerts, not full page copies.
+
+
+
 ## Verify and operate
 
 - Check Cloud Run logs for `worker_started` and `agent_task_failed`.
