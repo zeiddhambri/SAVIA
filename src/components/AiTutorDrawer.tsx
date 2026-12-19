@@ -357,7 +357,6 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           notUnderstood: Boolean(options?.notUnderstood),
           requestedDifficulty: difficultyTier,
           mistakePatterns: weakTopics,
-          history: nextHistory.slice(-6).map((h) => ({ role: h.role, text: h.text })),
         }),
       });
 
