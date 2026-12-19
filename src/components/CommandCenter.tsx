@@ -23,6 +23,7 @@ type FleetTask = {
 type FleetPayload = {
   queue: { generatedAt: string; counts: Record<string, number> };
   recentTasks: FleetTask[];
+  workerHeartbeat: { lastSeenAt: string; isFresh: boolean } | null;
 };
 
 function eventDetails(event: CommandEvent): Record<string, unknown> {
@@ -230,7 +231,7 @@ export function CommandCenter() {
           <h1 className="font-pro text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Command Center</h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">Pilotez les équipes d’agents, suivez les missions et gardez la décision finale sur les opérations sensibles.</p>
         </div>
-        <div className="flex items-center gap-2 self-start rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 md:self-auto"><PauseCircle size={16}/> MODE SÉCURISÉ · {fleetStatus ? 'FLOTTE CONNECTÉE' : 'FLOTTE À ACTIVER'}</div>
+        <div className="flex items-center gap-2 self-start rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 md:self-auto"><PauseCircle size={16}/> MODE SÉCURISÉ · {fleetStatus?.workerHeartbeat?.isFresh ? 'WORKER EN LIGNE' : fleetStatus ? 'WORKER HORS LIGNE' : 'FLOTTE À ACTIVER'}</div>
       </div>
 
       <div className="mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
@@ -238,7 +239,7 @@ export function CommandCenter() {
       </div>
 
       {tab === 'overview' && <>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <Metric label="Agents référencés" value="27" note="12 BUILD · 15 INTELLIGENCE" icon={Bot}/>
           <Metric label="Missions interactives" value={String(activeAgentCount)} note="Exécution manuelle du Command Center" icon={PauseCircle}/>
           <Metric label="Jobs de fond actifs" value={String(fleetStatus?.queue.counts.processing ?? '—')} note={fleetStatus ? 'File durable · actualisation 60 s' : 'Worker à déployer'} icon={Activity}/>
@@ -251,6 +252,11 @@ export function CommandCenter() {
             <button onClick={() => void refreshFleet()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Actualiser</button>
           </div>
           {fleetStatus ? <>
+            <div className={`mt-4 rounded-xl p-3 text-sm ${fleetStatus.workerHeartbeat?.isFresh ? 'border border-emerald-200 bg-emerald-50 text-emerald-800' : 'border border-amber-200 bg-amber-50 text-amber-800'}`}>
+              {fleetStatus.workerHeartbeat?.isFresh
+                ? `Worker actif · dernier signal ${new Date(fleetStatus.workerHeartbeat.lastSeenAt).toLocaleString()}`
+                : 'La base de données de la file est accessible, mais aucun signal du worker n’a été reçu au cours des trois dernières minutes.'}
+            </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-4">
               {(['pending','processing','completed','failed'] as const).map((status) => <div key={status} className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{status === 'pending' ? 'En attente' : status === 'processing' ? 'En cours' : status === 'completed' ? 'Terminés' : 'En échec'}</p><p className="mt-1 text-2xl font-extrabold text-slate-900">{fleetStatus.queue.counts[status] ?? 0}</p></div>)}
             </div>
