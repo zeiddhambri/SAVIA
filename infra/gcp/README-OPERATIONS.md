@@ -13,7 +13,7 @@ This runbook provisions the private worker infrastructure. All scripts default t
 - `SQL_HOST`, `SQL_USER`, `SQL_DB_NAME`: existing application database connection values.
 - `SQL_PASSWORD_SECRET`: Secret Manager secret name holding the database password.
 - `GEMINI_API_KEY_SECRET`: Secret Manager secret name holding the Gemini API key.
-- Optional: `SERVICE` (default `savia-agent-worker`).
+- Optional: `SERVICE` (default `savia-agent-worker`).\n- Optional: `VPC_CONNECTOR` when Cloud SQL is reachable only through a Serverless VPC Access connector.
 
 ### Scheduler
 
@@ -63,7 +63,7 @@ Review project, region, image, service identity, database host and secret names.
 DRY_RUN=0 bash infra/gcp/deploy-worker-cloudrun.sh
 ```
 
-The service is deployed with unauthenticated invocation disabled, one minimum instance, a maximum of two instances, concurrency one and bounded request duration. The minimum instance creates continuous cost.
+The service is deployed with unauthenticated invocation disabled, one minimum instance, a maximum of two instances, concurrency one and bounded request duration. If `SQL_HOST` is a private address, set `VPC_CONNECTOR` to the approved Serverless VPC Access connector; the script then enables private-ranges-only egress. The minimum instance creates continuous cost.
 
 ## Grant Scheduler invocation and configure the minute tick
 
