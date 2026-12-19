@@ -10,8 +10,8 @@ This runbook provisions the private worker infrastructure. All scripts default t
 - `REGION`: Cloud Run and Cloud Scheduler region.
 - `ARTIFACT_IMAGE`: full Artifact Registry image tag.
 - `WORKER_RUNTIME_SA`: dedicated runtime service account email.
-- `SQL_HOST`, `SQL_USER`, `SQL_DB_NAME`: existing application database connection values.
-- `SQL_PASSWORD_SECRET`: Secret Manager secret name holding the database password.
+- `SQL_HOST`, `SQL_DB_NAME`: existing application database connection values.\n- `SQL_WORKER_USER`: dedicated database role created by migration 002 (default role name `savia_agent_worker`).
+- `SQL_WORKER_PASSWORD_SECRET`: Secret Manager secret name holding the dedicated worker database-role password.
 - `GEMINI_API_KEY_SECRET`: Secret Manager secret name holding the Gemini API key.
 - Optional: `SERVICE` (default `savia-agent-worker`).\n- Optional: `VPC_CONNECTOR` when Cloud SQL is reachable only through a Serverless VPC Access connector.
 
@@ -24,19 +24,19 @@ This runbook provisions the private worker infrastructure. All scripts default t
 
 ## One-time database migration
 
-Apply `migrations/001_agent_tasks.sql` to the target database using the approved Cloud SQL connection path and a migration-capable database identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
+Apply `migrations/001_agent_tasks.sql` and then `migrations/002_agent_worker_least_privilege.sql` to the target database using the approved Cloud SQL connection path and a database administrator identity. Example after opening an authorized Cloud SQL Auth Proxy or private network connection:
 
 ```bash
 psql "host=$SQL_HOST dbname=$SQL_DB_NAME user=$SQL_ADMIN_USER sslmode=require" \
   -v ON_ERROR_STOP=1 -f infra/gcp/migrations/001_agent_tasks.sql
 ```
 
-Supply the database password through a secure prompt or approved secret injection. Do not place it in command-line arguments, shell history or repository files. Confirm the table and indexes exist before deploying the worker.
+Supply the migration administrator password through a secure prompt or approved secret injection. Do not place it in command-line arguments, shell history or repository files. Then set the new role password interactively in psql with `\\password savia_agent_worker`; store the same value in the dedicated Secret Manager secret. Confirm the table, indexes and role grants before deploying the worker.
 
 ## Service account boundaries
 
-Use separate service accounts:
-- Worker runtime identity: read only the named Gemini API key and database password secrets; grant only the network/database connectivity permissions required by the existing SQL topology.
+Use separate service accounts and database identities:
+- Worker runtime identity: read only the named Gemini API key and worker database password secrets; grant only the network/database connectivity permissions required by the existing SQL topology.\n- Worker database role: read only published lesson records and perform CRUD only on `agent_tasks`; it has no grants on learner, parent, teacher, messaging, assessment, subscription or payment tables.
 - Scheduler identity: no database or Gemini access; only `roles/run.invoker` on the worker Cloud Run service.
 
 Grant secret access at the individual secret level, not project-wide. Do not grant Owner, Editor or broad service-account impersonation roles.
@@ -49,9 +49,9 @@ export REGION=...
 export ARTIFACT_IMAGE=REGION-docker.pkg.dev/PROJECT/REPOSITORY/savia-worker:VERSION
 export WORKER_RUNTIME_SA=...
 export SQL_HOST=...
-export SQL_USER=...
+export SQL_WORKER_USER=savia_agent_worker
 export SQL_DB_NAME=...
-export SQL_PASSWORD_SECRET=...
+export SQL_WORKER_PASSWORD_SECRET=...
 export GEMINI_API_KEY_SECRET=...
 
 DRY_RUN=1 bash infra/gcp/deploy-worker-cloudrun.sh
