@@ -135,15 +135,39 @@ export function CommandCenter() {
     setRunningMissionId(id);
     setApiError('');
     try {
-      const response = await authFetch('/api/admin/command-center/missions/' + encodeURIComponent(id) + '/run', { method: 'POST' });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({})) as { error?: string };
-        setApiError(payload.error || 'L’agent n’a pas pu être lancé.');
+      const queuedResponse = await authFetch('/api/admin/command-center/missions/' + encodeURIComponent(id) + '/queue', { method: 'POST' });
+      const queuedPayload = await queuedResponse.json().catch(() => ({})) as {
+        error?: string;
+        job?: { id: string; status: string };
+      };
+      if (!queuedResponse.ok || !queuedPayload.job?.id) {
+        setApiError(queuedPayload.error || 'La mission n’a pas pu être placée dans la file durable.');
         return;
+      }
+
+      const jobId = queuedPayload.job.id;
+      let status = queuedPayload.job.status;
+      // The browser only observes the durable job. Closing this page does not
+      // cancel work; the independent worker owns execution and retries.
+      for (let attempt = 0; attempt < 600 && status !== 'completed' && status !== 'dead_letter' && status !== 'cancelled'; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const statusResponse = await authFetch('/api/admin/command-center/jobs/' + encodeURIComponent(jobId));
+        if (!statusResponse.ok) throw new Error('Impossible de suivre la tâche en arrière-plan.');
+        const statusPayload = await statusResponse.json() as { job?: { status?: string; lastError?: string | null } };
+        status = statusPayload.job?.status || 'queued';
+        if (status === 'dead_letter') {
+          setApiError(statusPayload.job?.lastError || 'La mission a échoué après plusieurs tentatives.');
+        } else if (status === 'cancelled') {
+          setApiError('La mission a été annulée.');
+        }
+      }
+
+      if (status !== 'completed' && !['dead_letter', 'cancelled'].includes(status)) {
+        setApiError('La tâche continue en arrière-plan. Tu peux quitter cette page; son état reste enregistré.');
       }
       await refreshEvents();
     } catch (error) {
-      setApiError(error instanceof Error ? error.message : 'Erreur pendant l’exécution de l’agent.');
+      setApiError(error instanceof Error ? error.message : 'Erreur pendant le suivi de la tâche.');
     } finally {
       setRunningMissionId(null);
     }
