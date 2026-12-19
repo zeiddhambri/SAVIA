@@ -64,12 +64,10 @@ Use a dedicated PostgreSQL role for the worker rather than the web application's
 GRANT CONNECT ON DATABASE savia_staging TO savia_worker;
 GRANT USAGE ON SCHEMA public TO savia_worker;
 
-GRANT SELECT, INSERT, UPDATE ON TABLE
-  public.command_center_jobs,
-  public.audit_logs
-TO savia_worker;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.command_center_jobs TO savia_worker;
+GRANT SELECT, INSERT ON TABLE public.audit_logs TO savia_worker;
 
-GRANT INSERT, UPDATE ON TABLE public.command_center_workers TO savia_worker;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.command_center_workers TO savia_worker;
 GRANT INSERT ON TABLE public.ai_usage_logs TO savia_worker;
 
 GRANT SELECT ON TABLE
