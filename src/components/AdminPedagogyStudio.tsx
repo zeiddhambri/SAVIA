@@ -1084,9 +1084,10 @@ export const AdminPedagogyStudio: React.FC<AdminPedagogyStudioProps> = ({
               className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"
             />
             <input
+              type="url"
               value={refSourceUrl}
               onChange={(e) => setRefSourceUrl(e.target.value)}
-              placeholder="URL officielle de la source"
+              placeholder="URL HTTPS officielle de la source"
               className="w-full px-3 py-2 rounded-xl border border-[#6256D9]/20 bg-white text-xs"
             />
             <div className="grid grid-cols-2 gap-2">
