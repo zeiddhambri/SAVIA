@@ -25,7 +25,9 @@ before(async () => {
   )`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS parent_children (
     id SERIAL PRIMARY KEY,
-    tutor_allowed BOOLEAN NOT NULL DEFAULT TRUE
+    tutor_allowed BOOLEAN NOT NULL DEFAULT TRUE,
+    family_link_code TEXT NOT NULL DEFAULT '',
+    linked_student_user_id INTEGER
   )`);
   await db.execute(sql`CREATE TABLE IF NOT EXISTS parental_consents (
     id SERIAL PRIMARY KEY,
@@ -40,6 +42,7 @@ before(async () => {
     '../infra/gcp/migrations/002_agent_worker_least_privilege.sql',
     '../infra/gcp/migrations/003_curriculum_provenance.sql',
     '../infra/gcp/migrations/004_fail_closed_consent_provenance.sql',
+    '../infra/gcp/migrations/005_unique_family_link_constraints.sql',
   ]) {
     const migration = readFileSync(new URL(migrationPath, import.meta.url), 'utf8');
     await db.execute(sql.raw(migration));
@@ -170,4 +173,15 @@ test('a worker that lost its lease cannot commit a stale task result', async () 
   const [row] = await db.select().from(agentTasks);
   assert.equal(row.status, 'completed');
   assert.deepEqual(row.resultJson, { current: true });
+});
+
+test('family codes and linked student accounts are unique at database level', async () => {
+  await db.delete(agentTasks);
+  await db.execute(sql`INSERT INTO parent_children (family_link_code, linked_student_user_id) VALUES ('FAM-ONE', 101)`);
+  await assert.rejects(
+    db.execute(sql`INSERT INTO parent_children (family_link_code, linked_student_user_id) VALUES ('FAM-TWO', 101)`),
+  );
+  await assert.rejects(
+    db.execute(sql`INSERT INTO parent_children (family_link_code, linked_student_user_id) VALUES ('FAM-ONE', 102)`),
+  );
 });
