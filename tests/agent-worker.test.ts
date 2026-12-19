@@ -14,11 +14,24 @@ import { createPool, db } from '../src/db/index.ts';
 import { agentTasks } from '../src/db/schema.ts';
 
 before(async () => {
-  const migration = readFileSync(
-    new URL('../infra/gcp/migrations/001_agent_tasks.sql', import.meta.url),
-    'utf8',
-  );
-  await db.execute(sql.raw(migration));
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY)`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS pedagogical_lessons (id SERIAL PRIMARY KEY)`);
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS pedagogical_referentials (
+    id SERIAL PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL DEFAULT '',
+    source_reference TEXT NOT NULL DEFAULT '',
+    active BOOLEAN NOT NULL DEFAULT TRUE
+  )`);
+
+  for (const migrationPath of [
+    '../infra/gcp/migrations/001_agent_tasks.sql',
+    '../infra/gcp/migrations/002_agent_worker_least_privilege.sql',
+    '../infra/gcp/migrations/003_curriculum_provenance.sql',
+  ]) {
+    const migration = readFileSync(new URL(migrationPath, import.meta.url), 'utf8');
+    await db.execute(sql.raw(migration));
+  }
   await db.delete(agentTasks);
 });
 
