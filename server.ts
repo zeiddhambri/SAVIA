@@ -2483,6 +2483,11 @@ app.post('/api/admin/command-center/missions/:id/queue', requireAuth, async (req
       workerExecution: true,
     });
   } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('queue capacity')) {
+      res.status(429).json({ error: 'La file des agents a atteint sa capacité autorisée. Réessaie après la fin de certaines missions.' });
+      return;
+    }
     console.error('Command Center enqueue error:', error);
     res.status(500).json({ error: 'Impossible de placer la mission dans la file durable.' });
   }
