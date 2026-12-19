@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { and, eq, sql } from 'drizzle-orm';
 import { claimCommandCenterMission, recordCommandCenterEvent } from '../src/db/commandCenterService.ts';
@@ -7,6 +8,12 @@ import { auditLogs } from '../src/db/schema.ts';
 import { getSelfProfileMutationError } from '../src/lib/profileMutationPolicy.ts';
 
 before(async () => {
+  // This suite creates and writes audit rows. Refuse to run unless the caller
+  // explicitly identifies the disposable CI database; never touch app data.
+  if (process.env.SAVIA_TEST_DATABASE !== '1' || process.env.SQL_DB_NAME !== 'savia_test') {
+    throw new Error('Security tests require SAVIA_TEST_DATABASE=1 and SQL_DB_NAME=savia_test.');
+  }
+
   await db.execute(sql`CREATE TABLE IF NOT EXISTS audit_logs (
     id SERIAL PRIMARY KEY,
     actor_user_id INTEGER,
@@ -16,7 +23,6 @@ before(async () => {
     details TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
   )`);
-  await db.execute(sql`TRUNCATE TABLE audit_logs RESTART IDENTITY`);
 });
 
 after(async () => {
@@ -24,7 +30,7 @@ after(async () => {
 });
 
 test('parallel requests can claim a mission exactly once', async () => {
-  const targetId = 'mission-concurrency-regression';
+  const targetId = `mission-concurrency-regression-${randomUUID()}`;
   await recordCommandCenterEvent({
     actorUserId: 1,
     action: 'mission.created',
