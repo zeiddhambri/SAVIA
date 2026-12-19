@@ -33,6 +33,6 @@
 ## Operator documentation\n\n- `docs/ai-command-center/OPERATIONS.md` explains Command Center access, mission execution, approvals, configuration and limitations.\n\n## Validation
 
 - GitHub Actions quality gate passed on commit `627112d2334db9b18d59774d3a3f728ccbe5d4a8` (Bun install, TypeScript check and Vite build).
-- GitHub Actions run #63 passed on commit `8071ca72d85d41cc746b328285e0120cffca051e`: frozen Bun install, TypeScript check and Vite production build all succeeded.
+- GitHub Actions run #71 passed on curriculum-grounding application commit `a178fe5a11fda896d432cd73e5abe19e743c837b`: frozen Bun install, TypeScript check and Vite production build all succeeded.
 - Live database/API tests and two-admin approval tests remain to be performed.
 - No changes have been deployed to production.
