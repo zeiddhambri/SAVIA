@@ -1297,7 +1297,6 @@ app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
         'SAVIA IA rencontre un ralentissement temporaire. Tu peux continuer tes exercices et fiches de révision sans interruption.',
     });
   }
-  }
 });
 
 // SAVIA IA — Générateur de Ressources IA (Texte / Image / PDF -> JSON structuré, sans conservation du fichier source)
