@@ -1595,7 +1595,13 @@ app.post('/api/pro/parent/export-log', requireAuth, async (req: AuthRequest, res
 
 app.post('/api/pro/student/link-family', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    const user = await requireRole(
+      req,
+      res,
+      ['student'],
+      'Le rattachement familial est réservé aux comptes Élèves.',
+    );
+    if (!user) return;
     const { familyLinkCode } = req.body || {};
     if (typeof familyLinkCode !== 'string' || familyLinkCode.trim().length < 4) {
       res.status(400).json({ error: 'Code famille invalide.' });
