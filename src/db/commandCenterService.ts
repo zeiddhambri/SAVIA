@@ -379,6 +379,15 @@ export async function cancelCommandCenterJob(jobId: string): Promise<boolean> {
   return Boolean(cancelled);
 }
 
+export async function getCommandCenterJobByMission(missionId: string): Promise<CommandCenterJob | null> {
+  const [job] = await db
+    .select()
+    .from(commandCenterJobs)
+    .where(eq(commandCenterJobs.missionId, missionId))
+    .limit(1);
+  return job ?? null;
+}
+
 export async function getCommandCenterJob(jobId: string): Promise<CommandCenterJob | null> {
   const [job] = await db
     .select()
