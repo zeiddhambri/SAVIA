@@ -329,7 +329,6 @@ export interface GenerateTutorInput {
   notUnderstood?: boolean;
   requestedDifficulty?: AdaptiveDifficultyTier;
   mistakePatterns?: string[];
-  clientHistory?: Array<{ role?: string; text?: string }>;
 }
 
 const TUTOR_RESPONSE_SCHEMA = {
@@ -511,20 +510,11 @@ ${agePedagogyRule}
 ${difficultyDirective}
 ${getModeDirective(input.mode, Boolean(input.notUnderstood))}`;
 
-  const historyLines =
-    grounding.dbHistory.length > 0
-      ? grounding.dbHistory
-          .map((h) => `${h.role === 'assistant' ? companionName : grounding.firstName}: ${h.text}`)
-          .join('\n')
-      : Array.isArray(input.clientHistory)
-        ? input.clientHistory
-            .slice(-6)
-            .map(
-              (h) =>
-                `${h.role === 'assistant' ? companionName : grounding.firstName}: ${String(h.text || '').slice(0, 350)}`,
-            )
-            .join('\n')
-        : '';
+  // Conversation history is sourced exclusively from server-side storage.
+  // Client-supplied role labels or assistant messages must never enter the prompt.
+  const historyLines = grounding.dbHistory
+    .map((h) => `${h.role === 'assistant' ? companionName : grounding.firstName}: ${h.text}`)
+    .join('\n');
 
   const fullPrompt = `${historyLines ? `Historique récent de la séance :\n${historyLines}\n\n` : ''}Mode actif : ${input.mode.toUpperCase()}
 ${input.notUnderstood ? '[SIGNAL : L’élève a cliqué sur "Je n’ai pas compris"]\n' : ''}Message de ${grounding.firstName} : ${input.message.trim()}`;
