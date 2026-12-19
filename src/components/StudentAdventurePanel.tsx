@@ -26,10 +26,10 @@ interface StudentAdventurePanelProps {
 }
 
 const WORLDS = [
-  { name: 'Monde des mots', subject: 'Français & langues', icon: BookOpen, tone: 'from-violet-600 to-indigo-700', glow: 'bg-violet-100', text: 'text-violet-700' },
-  { name: 'Royaume des nombres', subject: 'Mathématiques & logique', icon: Gem, tone: 'from-amber-400 to-orange-500', glow: 'bg-amber-100', text: 'text-amber-700' },
-  { name: 'Planète découverte', subject: 'Sciences & exploration', icon: Brain, tone: 'from-emerald-400 to-teal-600', glow: 'bg-emerald-100', text: 'text-emerald-700' },
-  { name: 'Village des idées', subject: 'Histoire, citoyenneté & arts', icon: Map, tone: 'from-rose-400 to-pink-600', glow: 'bg-rose-100', text: 'text-rose-700' },
+  { name: 'Monde des mots', subject: 'Français & langues', icon: BookOpen, tone: 'from-violet-600 to-indigo-700' },
+  { name: 'Royaume des nombres', subject: 'Mathématiques & logique', icon: Gem, tone: 'from-amber-400 to-orange-500' },
+  { name: 'Planète découverte', subject: 'Sciences & exploration', icon: Brain, tone: 'from-emerald-400 to-teal-600' },
+  { name: 'Village des idées', subject: 'Histoire, citoyenneté & arts', icon: Map, tone: 'from-rose-400 to-pink-600' },
 ];
 
 export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
@@ -41,7 +41,6 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
   onOpenTutor,
 }) => {
   const profile = account.studentProfile;
-  const xp = Math.max(0, profile?.xpPoints ?? 0);
   const level = Math.max(1, profile?.levelNumber ?? 1);
   const stars = Math.max(0, profile?.starsCount ?? 0);
   const streak = Math.max(0, profile?.streakDays ?? 0);
@@ -52,7 +51,6 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
   const attempted = account.progress.filter((item) => item.attemptsCount > 0).length;
   const assessmentCount = account.assessments.length;
   const nextAction = account.progress.find((item) => item.status !== 'mastered');
-  const achievementCount = Number(attempted > 0) + Number(mastered > 0) + Number(streak >= 3) + Number(assessmentCount > 0);
 
   return (
     <section className="space-y-5" aria-label="Mon aventure SAVIA">
@@ -97,7 +95,7 @@ export const StudentAdventurePanel: React.FC<StudentAdventurePanelProps> = ({
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
               <div className="flex items-center gap-2 text-cyan-200"><Trophy className="h-5 w-5" /><span className="text-[11px] font-bold uppercase">Niveau</span></div>
               <p className="mt-2 font-display text-3xl font-extrabold tabular-nums">{level}</p>
-              <p className="text-[11px] text-white/65">{tierName}</p>
+              <p className="text-[11px] text-white/65">{tierName} · {profile?.xpPoints ?? 0} XP</p>
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
               <div className="flex items-center gap-2 text-orange-200"><Flame className="h-5 w-5" /><span className="text-[11px] font-bold uppercase">Régularité</span></div>
