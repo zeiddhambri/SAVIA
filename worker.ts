@@ -22,6 +22,12 @@ const WORKER_ID = `${process.env['K_SERVICE'] || 'savia-worker'}-${randomUUID()}
 const BATCH_SIZE = Math.min(Math.max(Number(process.env['WORKER_BATCH_SIZE'] || 2), 1), 3);
 const MODEL_NAME = process.env['SAVIA_AGENT_MODEL'] || 'gemini-4-hydrogen';
 
+function safeErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : 'unknown_error';
+  const apiKey = process.env['GEMINI_API_KEY'];
+  return (apiKey ? raw.split(apiKey).join('[REDACTED]') : raw).slice(0, 1000);
+}
+
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env['GEMINI_API_KEY'];
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -162,7 +168,7 @@ app.post('/internal/tick', async (_req, res) => {
           taskId: task.id,
           taskType: task.taskType,
           attempt: task.attempts,
-          error: error instanceof Error ? error.message : 'unknown_error',
+          error: safeErrorMessage(error),
         }));
       }
     }
