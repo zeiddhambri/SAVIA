@@ -16,3 +16,18 @@ export function getSelfProfileMutationError(
   }
   return null;
 }
+
+
+export function isAiTutorAccessAllowed(input: {
+  role: string;
+  familyLinked: boolean;
+  tutorAllowed: boolean;
+  aiTutorConsent: boolean;
+  dataProcessingConsent: boolean;
+}): boolean {
+  return input.role === 'student'
+    && input.familyLinked
+    && input.tutorAllowed
+    && input.aiTutorConsent
+    && input.dataProcessingConsent;
+}
