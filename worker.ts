@@ -163,7 +163,7 @@ async function runOfficialSourceWatchAgent(): Promise<Record<string, unknown>> {
         key: source.key,
         url: source.url,
         title,
-        status: 'ok',
+        status: 'ok' as const,
         sha256,
         changed: previousHash !== undefined && previousHash !== sha256,
         baselineCreated: previousHash === undefined,
@@ -173,7 +173,7 @@ async function runOfficialSourceWatchAgent(): Promise<Record<string, unknown>> {
       return {
         key: source.key,
         url: source.url,
-        status: 'error',
+        status: 'error' as const,
         error: safeErrorMessage(error),
         changed: false,
         checkedAt: new Date().toISOString(),
@@ -181,7 +181,7 @@ async function runOfficialSourceWatchAgent(): Promise<Record<string, unknown>> {
     }
   }));
 
-  const changes = sources.filter((source) => source.changed);
+  const changes = sources.filter((source) => source.status === 'ok' && source.changed);
   const failures = sources.filter((source) => source.status === 'error');
   return {
     agent: 'OFFICIAL_SOURCE_WATCH',
