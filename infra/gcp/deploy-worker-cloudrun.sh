@@ -6,9 +6,9 @@ set -euo pipefail
 : "${ARTIFACT_IMAGE:?Set ARTIFACT_IMAGE, e.g. REGION-docker.pkg.dev/PROJECT/REPOSITORY/savia-worker:VERSION}"
 : "${WORKER_RUNTIME_SA:?Set WORKER_RUNTIME_SA}"
 : "${SQL_HOST:?Set SQL_HOST}"
-: "${SQL_USER:?Set SQL_USER}"
+: "${SQL_WORKER_USER:?Set SQL_WORKER_USER (least-privilege DB role)}"
 : "${SQL_DB_NAME:?Set SQL_DB_NAME}"
-: "${SQL_PASSWORD_SECRET:?Set SQL_PASSWORD_SECRET (Secret Manager secret name)}"
+: "${SQL_WORKER_PASSWORD_SECRET:?Set SQL_WORKER_PASSWORD_SECRET (Secret Manager secret name)}"
 : "${GEMINI_API_KEY_SECRET:?Set GEMINI_API_KEY_SECRET (Secret Manager secret name)}"
 
 SERVICE="${SERVICE:-savia-agent-worker}"
@@ -28,8 +28,8 @@ deploy_cmd=(
   --cpu 1
   --memory 1Gi
   --timeout 900
-  --set-env-vars "SQL_HOST=$SQL_HOST,SQL_USER=$SQL_USER,SQL_DB_NAME=$SQL_DB_NAME,SAVIA_AGENT_MODEL=gemini-4-hydrogen,WORKER_BATCH_SIZE=3"
-  --set-secrets "SQL_PASSWORD=$SQL_PASSWORD_SECRET:latest,GEMINI_API_KEY=$GEMINI_API_KEY_SECRET:latest"
+  --set-env-vars "SQL_HOST=$SQL_HOST,SQL_USER=$SQL_WORKER_USER,SQL_DB_NAME=$SQL_DB_NAME,SAVIA_AGENT_MODEL=gemini-4-hydrogen,WORKER_BATCH_SIZE=3"
+  --set-secrets "SQL_PASSWORD=$SQL_WORKER_PASSWORD_SECRET:latest,GEMINI_API_KEY=$GEMINI_API_KEY_SECRET:latest"
 )
 
 if [[ -n "${VPC_CONNECTOR:-}" ]]; then
