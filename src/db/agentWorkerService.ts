@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import { agentTasks, pedagogicalLessons } from './schema.ts';
 
@@ -6,6 +6,7 @@ export type AgentTask = typeof agentTasks.$inferSelect;
 
 export async function enqueueScheduledAgentTasks(now = new Date()): Promise<number> {
   const day = now.toISOString().slice(0, 10);
+  const hourSlot = String(Math.floor(now.getUTCHours() / 6)).padStart(2, '0');
   const tasks = [
     {
       dedupeKey: `curriculum-quality:${day}`,
@@ -17,7 +18,18 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
       taskType: 'curriculum_coverage_snapshot',
       payloadJson: { scope: 'published_lessons' },
     },
+    {
+      dedupeKey: `fleet-health:${day}:${hourSlot}`,
+      taskType: 'agent_fleet_health',
+      payloadJson: { scope: 'queue_status' },
+    },
   ];
+  const retentionCutoff = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
+  await db.delete(agentTasks).where(and(
+    inArray(agentTasks.status, ['completed', 'failed']),
+    lt(agentTasks.updatedAt, retentionCutoff),
+  ));
+
   let inserted = 0;
   for (const task of tasks) {
     const rows = await db.insert(agentTasks).values(task).onConflictDoNothing({
