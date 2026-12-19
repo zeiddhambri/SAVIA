@@ -248,7 +248,7 @@ export function CommandCenter() {
         </div>
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="font-pro text-lg font-extrabold text-slate-900">Flotte d’agents en arrière-plan</h2><p className="mt-1 text-sm text-slate-500">Contrôles pédagogiques quotidiens, couverture du programme et supervision technique périodique.</p></div>
+            <div><h2 className="font-pro text-lg font-extrabold text-slate-900">Flotte d’agents en arrière-plan</h2><p className="mt-1 text-sm text-slate-500">Revues IA quotidiennes en pédagogie, évaluation et accessibilité, couverture du programme et supervision technique périodique.</p></div>
             <button onClick={() => void refreshFleet()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600">Actualiser</button>
           </div>
           {fleetStatus ? <>
