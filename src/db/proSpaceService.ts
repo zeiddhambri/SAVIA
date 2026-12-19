@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   assessments,
@@ -537,43 +537,69 @@ export async function linkStudentAccountToChildByFamilyCode(
   familyLinkCode: string,
 ) {
   const code = familyLinkCode.trim().toUpperCase();
-  const [child] = await db
-    .select()
-    .from(parentChildren)
-    .where(eq(parentChildren.familyLinkCode, code))
-    .limit(1);
 
-  if (!child) {
-    throw new Error('Code famille introuvable. Vérifiez le code fourni par votre parent.');
-  }
+  return db.transaction(async (tx) => {
+    const [child] = await tx
+      .select()
+      .from(parentChildren)
+      .where(eq(parentChildren.familyLinkCode, code))
+      .limit(1);
 
-  await db
-    .update(parentChildren)
-    .set({ linkedStudentUserId: studentUserId })
-    .where(eq(parentChildren.id, child.id));
+    if (!child) {
+      throw new Error('Code famille introuvable. Vérifiez le code fourni par votre parent.');
+    }
 
-  await db
-    .update(studentProfiles)
-    .set({ parentUserId: child.parentUserId })
-    .where(eq(studentProfiles.userId, studentUserId));
+    // A family code may only bind one student account. Never silently replace
+    // an existing link, including when two requests race concurrently.
+    if (child.linkedStudentUserId && child.linkedStudentUserId !== studentUserId) {
+      throw new Error('Ce dossier familial est déjà rattaché à un autre compte élève.');
+    }
 
-  // Propagate link to any existing class enrollments for this child
-  await db
-    .update(classEnrollments)
-    .set({ studentUserId })
-    .where(eq(classEnrollments.parentChildId, child.id));
+    if (!child.linkedStudentUserId) {
+      const [claimed] = await tx
+        .update(parentChildren)
+        .set({ linkedStudentUserId: studentUserId })
+        .where(and(
+          eq(parentChildren.id, child.id),
+          isNull(parentChildren.linkedStudentUserId),
+        ))
+        .returning({ id: parentChildren.id });
 
-  await recordSensitiveAccessLog({
-    actorUserId: studentUserId,
-    actorRole: 'student',
-    actionType: 'CHILD_LINKED',
-    resourceType: 'parent_children',
-    resourceId: String(child.id),
-    targetLabel: child.childName,
-    details: 'Rattachement sécurisé du compte élève au dossier parental via code famille.',
+      if (!claimed) {
+        const [latest] = await tx
+          .select({ linkedStudentUserId: parentChildren.linkedStudentUserId })
+          .from(parentChildren)
+          .where(eq(parentChildren.id, child.id))
+          .limit(1);
+        if (latest?.linkedStudentUserId !== studentUserId) {
+          throw new Error('Ce dossier familial vient d’être rattaché à un autre compte élève.');
+        }
+      }
+    }
+
+    await tx
+      .update(studentProfiles)
+      .set({ parentUserId: child.parentUserId })
+      .where(eq(studentProfiles.userId, studentUserId));
+
+    // Propagate the verified link to existing class enrollments atomically.
+    await tx
+      .update(classEnrollments)
+      .set({ studentUserId })
+      .where(eq(classEnrollments.parentChildId, child.id));
+
+    await tx.insert(sensitiveAccessLogs).values({
+      actorUserId: studentUserId,
+      actorRole: 'student',
+      actionType: 'CHILD_LINKED',
+      resourceType: 'parent_children',
+      resourceId: String(child.id),
+      targetLabel: child.childName,
+      details: 'Rattachement du compte élève au dossier parental via code famille.',
+    });
+
+    return child;
   });
-
-  return child;
 }
 
 export async function enrollChildInClassByInviteCode(
