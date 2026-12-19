@@ -149,3 +149,22 @@ test('queued work can be cancelled before a worker claims it', async () => {
   assert.equal(await cancelCommandCenterJob(queued.job.id), true);
   assert.equal(await claimNextCommandCenterJob('worker-cancel', 120), null);
 });
+
+test('pending queue capacity is bounded globally and per administrator', async () => {
+  const adminId = 88001;
+  for (let index = 0; index < 10; index += 1) {
+    await enqueueCommandCenterJob({ ...jobInput(), requestedByUserId: adminId });
+  }
+  await assert.rejects(
+    enqueueCommandCenterJob({ ...jobInput(), requestedByUserId: adminId }),
+    /Per-admin Command Center queue capacity/,
+  );
+
+  for (let index = 0; index < 90; index += 1) {
+    await enqueueCommandCenterJob({ ...jobInput(), requestedByUserId: 89000 + index });
+  }
+  await assert.rejects(
+    enqueueCommandCenterJob({ ...jobInput(), requestedByUserId: 99999 }),
+    /Global Command Center queue capacity/,
+  );
+});
