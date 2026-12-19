@@ -14,13 +14,13 @@ import {
   WandSparkles,
 } from 'lucide-react';
 import type { AccountBundle } from '../types/savia.ts';
-import type { CompleteChapter } from '../data/curriculumCatalog.ts';
+import type { ChapterData } from '../data/curriculumCatalog.ts';
 
 interface StudentAdventurePanelProps {
   account: AccountBundle;
   gradeCode: string;
   tierName: string;
-  recommendedChapter: CompleteChapter;
+  recommendedChapter: ChapterData;
   onOpenChapter: (slug: string) => void;
   onOpenTutor: () => void;
 }
