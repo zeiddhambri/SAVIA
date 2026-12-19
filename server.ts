@@ -58,6 +58,7 @@ import {
 import {
   createDetailedTeacherAssignment,
   createParentChildPro,
+  canStudentUseAiTutor,
   createPersonalizedLearningPath,
   enrollChildInClassByInviteCode,
   enrollStudentInTeacherClass,
@@ -1173,6 +1174,10 @@ app.get('/api/ai/status', (_req, res) => {
 app.get('/api/ai/tutor/session', requireAuth, async (req: AuthRequest, res) => {
   try {
     const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    if (user.role !== 'student' || !(await canStudentUseAiTutor(user.id))) {
+      res.status(403).json({ error: 'L’accès à l’historique du tuteur IA nécessite les autorisations parentales explicites.' });
+      return;
+    }
     const session = await getTutorSessionState(user.id);
     res.json(session);
   } catch (error: unknown) {
@@ -1205,10 +1210,13 @@ app.get('/api/parents/pedagogical-summary', requireAuth, async (req: AuthRequest
 });
 
 // SAVIA IA — Vérification d'un exercice interactif généré par le tuteur + adaptation de difficulté
-app.post('/api/ai/tutor/exercise-check', async (req, res) => {
+app.post('/api/ai/tutor/exercise-check', requireAuth, async (req: AuthRequest, res) => {
   try {
-    const authInfo = await optionalUid(req);
-    const user = authInfo ? await getOrCreateUserAccount(authInfo.uid, authInfo.email) : null;
+    const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+    if (user.role !== 'student' || !(await canStudentUseAiTutor(user.id))) {
+      res.status(403).json({ error: 'La vérification IA nécessite un compte élève rattaché à une famille et les autorisations parentales explicites.' });
+      return;
+    }
     const {
       gradeCode,
       subjectName,
@@ -1227,7 +1235,7 @@ app.post('/api/ai/tutor/exercise-check', async (req, res) => {
     }
 
     const result = await checkTutorExerciseAnswer({
-      userId: user?.id,
+      userId: user.id,
       gradeCode: typeof gradeCode === 'string' ? gradeCode : 'CP',
       subjectName: typeof subjectName === 'string' ? subjectName : 'Français',
       chapterTitle: typeof chapterTitle === 'string' ? chapterTitle : 'Accompagnement',
@@ -1239,7 +1247,7 @@ app.post('/api/ai/tutor/exercise-check', async (req, res) => {
       explanation: typeof explanation === 'string' ? explanation : '',
     });
 
-    const bundle = authInfo ? await getFullAccountBundle(authInfo.uid) : null;
+    const bundle = await getFullAccountBundle(req.user!.uid);
     res.json({ ...result, bundle });
   } catch (error: unknown) {
     console.error('Tutor exercise check error:', error);
@@ -1248,10 +1256,8 @@ app.post('/api/ai/tutor/exercise-check', async (req, res) => {
 });
 
 // SAVIA IA — Tuteur Pédagogique Intelligent (6 modes, adaptatif, ancré dans Cloud SQL)
-app.post('/api/ai/tutor', async (req, res) => {
-  const clientIp = req.ip || 'anonymous';
-  const authInfo = await optionalUid(req);
-  const rateKey = authInfo ? `uid:${authInfo.uid}` : `ip:${clientIp}`;
+app.post('/api/ai/tutor', requireAuth, async (req: AuthRequest, res) => {
+  const rateKey = `uid:${req.user!.uid}`;
 
   if (!checkAiRateLimit(rateKey)) {
     res.status(429).json({
@@ -1296,6 +1302,12 @@ app.post('/api/ai/tutor', async (req, res) => {
     return;
   }
 
+  const user = await getOrCreateUserAccount(req.user!.uid, req.user!.email ?? '');
+  if (user.role !== 'student' || !(await canStudentUseAiTutor(user.id))) {
+    res.status(403).json({ error: 'Le tuteur IA est réservé aux élèves dont le rattachement familial et les autorisations parentales ont été vérifiés.' });
+    return;
+  }
+
   const ai = getGeminiClient();
   if (!ai) {
     res.status(503).json({
@@ -1307,7 +1319,6 @@ app.post('/api/ai/tutor', async (req, res) => {
   }
 
   try {
-    const user = authInfo ? await getOrCreateUserAccount(authInfo.uid, authInfo.email) : null;
     const safeGender = companionGender === 'boy' ? 'boy' : 'girl';
     const normalizedMode = normalizeTutorMode(mode);
     const safeDifficulty =
@@ -1318,7 +1329,7 @@ app.post('/api/ai/tutor', async (req, res) => {
         : undefined;
 
     const result = await runIntelligentTutor(ai, {
-      userId: user?.id,
+      userId: user.id,
       message,
       mode: normalizedMode,
       gradeCode: typeof gradeCode === 'string' && gradeCode ? gradeCode : 'CP',
@@ -1327,7 +1338,7 @@ app.post('/api/ai/tutor', async (req, res) => {
       chapterTitle: typeof chapterTitle === 'string' && chapterTitle ? chapterTitle : 'Accompagnement général',
       chapterSummary: typeof chapterSummary === 'string' ? chapterSummary : '',
       companionGender: safeGender,
-      studentFirstName: typeof studentFirstName === 'string' ? studentFirstName : user?.displayName,
+      studentFirstName: typeof studentFirstName === 'string' ? studentFirstName : user.displayName,
       notUnderstood: Boolean(notUnderstood),
       requestedDifficulty: safeDifficulty,
       mistakePatterns: Array.isArray(mistakePatterns)
@@ -1337,7 +1348,7 @@ app.post('/api/ai/tutor', async (req, res) => {
     });
 
     await logAiUsage({
-      userId: user?.id ?? null,
+      userId: user.id,
       endpoint: 'tutor',
       modelName: 'gemini-4-hydrogen',
       inputLengthChars: message.length + String(chapterSummary || '').length,
