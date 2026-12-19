@@ -439,9 +439,10 @@ export async function runIntelligentTutor(
     weakTopicsCount: number;
   };
 }> {
+  const requestedGradeCode = GRADE_AGE_MAP[input.gradeCode] ? input.gradeCode : 'CP';
   const grounding = await loadPedagogicalGrounding({
     userId: input.userId,
-    gradeCode: input.gradeCode,
+    gradeCode: requestedGradeCode,
     subjectName: input.subjectName,
     chapterTitle: input.chapterTitle,
     passedFirstName: input.studentFirstName,
