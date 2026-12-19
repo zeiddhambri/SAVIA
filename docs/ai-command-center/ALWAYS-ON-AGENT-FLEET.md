@@ -84,3 +84,8 @@ The worker's minimum-one-instance setting creates a continuous Cloud Run baselin
 ## Current implementation boundary
 
 This branch adds the worker process, queue service/schema, SQL migration, private Cloud Run build/deploy scripts and Scheduler setup script. It does not create secrets, modify IAM, apply the migration, deploy a service, create a Scheduler job or move production traffic. Those actions require access to the target Google Cloud project and an explicit operational change window.
+
+
+## Parental consent provenance
+
+The consent model defaults all child-data, AI-tutor and teacher-sharing permissions to denied. A consent record is considered effective only when it is explicitly marked `parent_action`; historical rows are migrated as `legacy_unknown` and do not authorize processing until a parent reaffirms them. The AI tutor and exercise-check routes fail closed without a linked family, the parent-controlled tutor toggle, and explicit `ai_tutor` plus `data_processing` consent.
