@@ -155,3 +155,21 @@ export async function getAgentTaskQueueSnapshot() {
     counts: Object.fromEntries(rows.map((row) => [row.status, row.count])),
   };
 }
+
+export async function listRecentAgentTasks(limit = 30) {
+  return db.select({
+    id: agentTasks.id,
+    taskType: agentTasks.taskType,
+    status: agentTasks.status,
+    attempts: agentTasks.attempts,
+    maxAttempts: agentTasks.maxAttempts,
+    availableAt: agentTasks.availableAt,
+    leaseExpiresAt: agentTasks.leaseExpiresAt,
+    lastError: agentTasks.lastError,
+    resultJson: agentTasks.resultJson,
+    createdAt: agentTasks.createdAt,
+    updatedAt: agentTasks.updatedAt,
+  }).from(agentTasks)
+    .orderBy(sql`${agentTasks.createdAt} desc`)
+    .limit(Math.min(Math.max(limit, 1), 100));
+}
