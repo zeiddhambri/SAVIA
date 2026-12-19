@@ -93,6 +93,11 @@ export function CommandCenter() {
   const approvalRequests = useMemo(() => events.filter((event) => event.action === 'approval.requested'), [events]);
   const decisions = useMemo(() => new Set(events.filter((event) => event.action === 'approval.decided').map((event) => event.targetId)), [events]);
   const pendingApprovals = approvalRequests.filter((event) => !decisions.has(event.targetId));
+  const activeMissionIds = events
+    .filter((event) => event.action === 'mission.started')
+    .filter((event) => !events.some((other) => other.targetId === event.targetId && ['mission.completed', 'mission.failed'].includes(other.action)))
+    .map((event) => event.targetId);
+  const activeAgentCount = new Set(activeMissionIds.map((id) => missions.find((mission) => mission.targetId === id)?.targetId).filter(Boolean)).size;
 
   const createMission = async () => {
     const selected = agents.find((agent) => agent.id === missionAgent);
@@ -183,7 +188,7 @@ export function CommandCenter() {
           <h1 className="font-pro text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Command Center</h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-600">Pilotez les équipes d’agents, suivez les missions et gardez la décision finale sur les opérations sensibles.</p>
         </div>
-        <div className="flex items-center gap-2 self-start rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 md:self-auto"><PauseCircle size={16}/> MODE SÉCURISÉ · AGENTS INACTIFS</div>
+        <div className="flex items-center gap-2 self-start rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 md:self-auto"><PauseCircle size={16}/> MODE SÉCURISÉ · EXÉCUTION SUR DEMANDE</div>
       </div>
 
       <div className="mb-6 flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
@@ -193,8 +198,8 @@ export function CommandCenter() {
       {tab === 'overview' && <>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Metric label="Agents référencés" value="27" note="12 BUILD · 15 INTELLIGENCE" icon={Bot}/>
-          <Metric label="Agents actifs" value="0" note="Activation désactivée par sécurité" icon={PauseCircle}/>
-          <Metric label="Missions enregistrées" value={String(missions.length)} note="Brouillons non exécutés" icon={Workflow}/>
+          <Metric label="Agents en cours" value={String(activeAgentCount)} note="Missions textuelles sur demande" icon={PauseCircle}/>
+          <Metric label="Missions créées" value={String(missions.length)} note="Historique persistant" icon={Workflow}/>
           <Metric label="Validations en attente" value={String(pendingApprovals.length)} note="Décision humaine requise" icon={CheckCircle2}/>
         </div>
         <div className="mt-6 grid gap-5 lg:grid-cols-[1.35fr_1fr]">
