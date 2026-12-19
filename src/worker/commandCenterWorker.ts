@@ -10,6 +10,8 @@ import {
   completeCommandCenterJob,
   failCommandCenterJob,
   getPublishedCurriculumContext,
+  heartbeatCommandCenterWorker,
+  markCommandCenterWorkerStopped,
   recordCommandCenterEvent,
   renewCommandCenterJobLease,
 } from '../db/commandCenterService.ts';
@@ -30,6 +32,7 @@ const pollMs = Math.min(Math.max(Number(process.env.SAVIA_WORKER_POLL_MS) || 250
 const leaseSeconds = Math.min(Math.max(Number(process.env.SAVIA_WORKER_LEASE_SECONDS) || 900, 120), 3600);
 const port = Number(process.env.PORT) || 8080;
 const ai = new GoogleGenAI({ apiKey });
+const workerVersion = (process.env.K_REVISION || process.env.GIT_COMMIT || 'local').slice(0, 40);
 let stopping = false;
 let ready = true;
 
@@ -160,6 +163,11 @@ async function executeJob(job: NonNullable<Awaited<ReturnType<typeof claimNextCo
   }
 }
 async function runWorkerLoop() {
+  await heartbeatCommandCenterWorker(workerId, workerVersion);
+  const heartbeatTimer = setInterval(() => {
+    void heartbeatCommandCenterWorker(workerId, workerVersion)
+      .catch((error) => console.error(JSON.stringify({ event: 'worker.heartbeat_failed', workerId, error: sanitizeWorkerError(error) })));
+  }, 30000);
   console.info(JSON.stringify({ event: 'worker.started', workerId, pollMs, leaseSeconds }));
   while (!stopping) {
     let job: Awaited<ReturnType<typeof claimNextCommandCenterJob>> = null;
@@ -202,6 +210,12 @@ async function runWorkerLoop() {
   }
 
   ready = false;
+  clearInterval(heartbeatTimer);
+  try {
+    await markCommandCenterWorkerStopped(workerId);
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'worker.stop_heartbeat_failed', workerId, error: sanitizeWorkerError(error) }));
+  }
   await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   console.info(JSON.stringify({ event: 'worker.stopped', workerId }));
 }
