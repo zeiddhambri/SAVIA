@@ -19,6 +19,11 @@ export async function enqueueScheduledAgentTasks(now = new Date()): Promise<numb
       payloadJson: { scope: 'published_lessons' },
     },
     {
+      dedupeKey: `official-source-watch:${day}`,
+      taskType: 'official_source_watch',
+      payloadJson: { scope: 'allowlisted_official_sources' },
+    },
+    {
       dedupeKey: `assessment-quality:${day}:${hourSlot}`,
       taskType: 'assessment_quality_scan',
       payloadJson: { scope: 'published_lessons', sampleLimit: 12 },
@@ -239,4 +244,17 @@ export async function getLatestWorkerHeartbeat() {
     lastSeenAt,
     isFresh: Date.now() - row.lastSeenAt.getTime() < 3 * 60 * 1000,
   };
+}
+
+export async function getLatestOfficialSourceWatchSnapshot() {
+  const [row] = await db.select({
+    resultJson: agentTasks.resultJson,
+  }).from(agentTasks)
+    .where(and(
+      eq(agentTasks.taskType, 'official_source_watch'),
+      eq(agentTasks.status, 'completed'),
+    ))
+    .orderBy(desc(agentTasks.updatedAt))
+    .limit(1);
+  return row?.resultJson ?? null;
 }
