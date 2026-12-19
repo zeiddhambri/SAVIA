@@ -127,6 +127,7 @@ export async function runCommandCenterTeam(
           typeof (step as { agentId?: unknown }).agentId === 'string' &&
           typeof (step as { task?: unknown }).task === 'string')
         .filter((step) => candidates.some((candidate) => candidate.id === step.agentId))
+        .filter((step, index, all) => all.findIndex((candidate) => candidate.agentId === step.agentId) === index)
         .slice(0, 2)
         .map((step) => ({ agentId: step.agentId, task: step.task.slice(0, 1200) }));
     }
