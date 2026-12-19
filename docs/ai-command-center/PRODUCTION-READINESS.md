@@ -8,11 +8,11 @@ Status: preparation only. No production secret, Cloud Run setting, database obje
 - The initial runtime executes Gemini synchronously from an administrator-triggered HTTP request. It is text-only and exposes no shell, GitHub, deployment, external web or student-record tools to the model.
 - `GEMINI_API_KEY` is read server-side by `getGeminiClient()`. The model currently configured in the runtime is `gemini-4-hydrogen`.
 - The application database connection currently expects `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD` and `SQL_DB_NAME`.
-- The repository tree does not currently contain `infra/gcp/README-OPERATIONS.md`, `deploy-worker-cloudrun.sh`, `setup-worker-cloud-tasks-scheduler.sh`, a worker service or a Cloud Tasks consumer.
+- The `feature/always-on-agent-fleet` branch now contains a separate worker service (`worker.ts`), durable PostgreSQL task queue, SQL migration, Cloud Run build/deploy scripts, Cloud Scheduler setup script and operations runbooks. The design uses Cloud Scheduler OIDC to trigger a private Cloud Run worker every minute; it does not use Cloud Tasks.
 
 ## Important distinction: on-demand agents vs. 24/7 agents
 
-The current 27-agent registry is a set of specialist profiles executed on demand by an authenticated administrator. It is not a continuously running agent fleet. There is no verified queue consumer, recurring scheduler, retry worker or autonomous background mission dispatcher in this repository.
+The current 27-agent registry is a set of specialist profiles executed on demand by an authenticated administrator. It is not a continuously running agent fleet. The worker implementation and infrastructure scripts are present on the feature branch, but no production worker, Scheduler job or recurring agent execution has been deployed or verified.
 
 Do not create Cloud Tasks schedules or deploy a worker until a separately reviewed worker implementation exists, including idempotent task handling, bounded retries, dead-letter handling, lease expiry, per-tenant quotas, cancellation, alerting and cost controls.
 
@@ -59,4 +59,15 @@ Do not create Cloud Tasks schedules or deploy a worker until a separately review
 - Payment lifecycle audit: outstanding.
 - Gemini secret configuration: not inspected or changed.
 - Cloud Run service configuration: not inspected or changed.
-- 24/7 worker/scheduler: not implemented in the repository.
+- 24/7 worker/scheduler: implementation and dry-run scripts committed on `feature/always-on-agent-fleet`; migration, secrets, IAM, deployment and Scheduler activation remain outstanding.
+
+
+## Always-on fleet implementation status
+
+- Durable task table: `agent_tasks` schema and `infra/gcp/migrations/001_agent_tasks.sql`.
+- Queue semantics: idempotent daily enqueue keys, PostgreSQL `FOR UPDATE SKIP LOCKED`, 10-minute leases, bounded retries and bounded batch processing.
+- Initial recurring agents: PEDAGO_QUALITY (daily review of a small published-lesson sample) and CURRICULUM_DATA (daily published-curriculum coverage snapshot).
+- Privacy: background payloads and model context must contain published curriculum content only; no learner or parent data is permitted.
+- Runtime: private Cloud Run service, minimum one warm instance, Scheduler OIDC tick every minute. Continuous baseline cost must be budgeted.
+- Agent outputs are advisory and require human pedagogical review. No autonomous publication or student-level intervention is enabled.
+- The implementation is not live until the migration is applied, secrets and least-privilege IAM are configured, Cloud Run is deployed and Scheduler invocations plus task completions are observed.
